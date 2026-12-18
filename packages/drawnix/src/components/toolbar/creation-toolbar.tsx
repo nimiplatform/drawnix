@@ -137,7 +137,13 @@ const isFreehandPointer = (pointer?: string) => {
   return pointer === FreehandShape.feltTipPen || pointer === FreehandShape.eraser;
 };
 
-export const CreationToolbar = () => {
+export const CreationToolbar = ({
+  extraToolsMenuItems,
+  extraToolbarAction,
+}: {
+  extraToolsMenuItems?: React.ReactNode;
+  extraToolbarAction?: React.ReactNode;
+} = {}) => {
   const board = useBoard();
   const { appState, setAppState } = useDrawnix();
   const toolState = appState.toolState;
@@ -394,7 +400,12 @@ export const CreationToolbar = () => {
             );
           }
           if (button.key === 'extra-tools') {
-            return <ExtraToolsButton key={index}></ExtraToolsButton>;
+            return (
+              <ExtraToolsButton
+                key={index}
+                extraMenuItems={extraToolsMenuItems}
+              ></ExtraToolsButton>
+            );
           }
           return (
             <ToolButton
@@ -423,6 +434,7 @@ export const CreationToolbar = () => {
             />
           );
         })}
+        {extraToolbarAction}
       </Stack.Row>
     </Island>
   );

@@ -1,0 +1,449 @@
+.drawnix {
+  .nimi-ai-toolbar-button {
+    .tool-icon__icon {
+      color: var(--color-primary);
+    }
+  }
+
+  .Dialog.nimi-dialog {
+    padding: 1.25rem;
+    display: flex;
+    flex-direction: column;
+    width: min(980px, calc(100vw - 32px));
+    max-height: min(760px, calc(100vh - 32px));
+    border-radius: 12px;
+    border: 1px solid var(--dialog-border-color);
+    background-color: var(--island-bg-color, #ffffff);
+    color: var(--color-on-surface, #333333);
+    box-shadow: 0 20px 60px rgba(15, 23, 42, 0.22);
+    overflow: hidden;
+    box-sizing: border-box;
+  }
+
+  .Dialog.nimi-dialog--compact {
+    width: min(680px, calc(100vw - 32px));
+  }
+
+  &.theme--dark,
+  &.theme--starry {
+    .Dialog.nimi-dialog {
+      background-color: #1e2028;
+      border-color: #343847;
+      color: #e6e8f0;
+    }
+
+    .nimi-dialog__textarea,
+    .nimi-dialog__input,
+    .nimi-dialog__select,
+    .nimi-dialog__code {
+      background-color: #14161d;
+      border-color: #343847;
+      color: #e6e8f0;
+    }
+
+    .nimi-dialog__card,
+    .nimi-dialog__board-item {
+      background-color: #252834;
+      border-color: #343847;
+    }
+
+    .nimi-dialog__tab {
+      color: #b4bad0;
+      &:hover {
+        background-color: rgba(102, 152, 255, 0.12);
+      }
+    }
+  }
+
+  .nimi-dialog__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--dialog-border-color);
+    flex-wrap: wrap;
+  }
+
+  .nimi-dialog__title-group {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+
+    h2 {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 650;
+      line-height: 1.3;
+    }
+  }
+
+  .nimi-dialog__header-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .nimi-dialog__close {
+    border: 1px solid var(--dialog-border-color);
+    background: transparent;
+    color: inherit;
+    border-radius: 6px;
+    width: 30px;
+    height: 30px;
+    cursor: pointer;
+    font-size: 16px;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+
+    &:hover {
+      background: var(--color-surface-high);
+    }
+  }
+
+  .nimi-dialog__tabs {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 12px;
+    margin-bottom: 12px;
+    flex-wrap: wrap;
+  }
+
+  .nimi-dialog__tab {
+    border: 1px solid var(--dialog-border-color);
+    background: transparent;
+    color: var(--color-on-surface);
+    border-radius: 8px;
+    padding: 6px 12px;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+
+    &:hover {
+      background: var(--color-surface-high);
+    }
+
+    &--active {
+      background: var(--color-surface-primary-container);
+      border-color: var(--color-primary);
+      color: var(--color-primary);
+      font-weight: 600;
+    }
+  }
+
+  .nimi-dialog__body {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding-top: 4px;
+  }
+
+  .nimi-dialog__prompt-bar {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .nimi-dialog__prompt-row {
+    display: flex;
+    gap: 8px;
+    align-items: stretch;
+    flex-wrap: wrap;
+  }
+
+  .nimi-dialog__textarea,
+  .nimi-dialog__input,
+  .nimi-dialog__select {
+    border: 1px solid var(--dialog-border-color);
+    border-radius: 8px;
+    padding: 8px 10px;
+    font-size: 13px;
+    font-family: inherit;
+    background: var(--color-surface-lowest, #ffffff);
+    color: inherit;
+    box-sizing: border-box;
+
+    &:focus {
+      outline: none;
+      border-color: var(--color-primary);
+    }
+  }
+
+  .nimi-dialog__textarea {
+    flex: 1 1 320px;
+    min-height: 66px;
+    resize: vertical;
+  }
+
+  .nimi-dialog__input {
+    flex: 1 1 200px;
+    height: 36px;
+  }
+
+  .nimi-dialog__select {
+    height: 36px;
+  }
+
+  .nimi-dialog__chips {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .nimi-dialog__chip {
+    border: 1px solid var(--dialog-border-color);
+    background: var(--color-surface-mid);
+    color: inherit;
+    border-radius: 999px;
+    padding: 4px 10px;
+    font-size: 12px;
+    cursor: pointer;
+
+    &:hover:not(:disabled) {
+      border-color: var(--color-primary);
+      color: var(--color-primary);
+    }
+
+    &:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+  }
+
+  .nimi-dialog__split {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+    min-height: 300px;
+
+    @media (max-width: 780px) {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  .nimi-dialog__pane {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-height: 280px;
+  }
+
+  .nimi-dialog__pane-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  .nimi-dialog__code {
+    flex: 1 1 auto;
+    min-height: 240px;
+    width: 100%;
+    border: 1px solid var(--dialog-border-color);
+    border-radius: 8px;
+    padding: 10px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 12px;
+    line-height: 1.5;
+    resize: none;
+    box-sizing: border-box;
+    background: var(--color-surface-lowest, #ffffff);
+    color: inherit;
+  }
+
+  .nimi-dialog__preview-box {
+    flex: 1 1 auto;
+    min-height: 240px;
+    display: flex;
+    flex-direction: column;
+
+    .ttd-dialog-output-wrapper {
+      height: 250px;
+      min-height: 240px;
+    }
+  }
+
+  .nimi-dialog__art-preview {
+    border: 1px solid var(--dialog-border-color);
+    border-radius: 10px;
+    min-height: 260px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 12px;
+    background: var(--color-surface-mid);
+    overflow: hidden;
+
+    img {
+      max-width: 100%;
+      max-height: 340px;
+      border-radius: 8px;
+      object-fit: contain;
+    }
+  }
+
+  .nimi-dialog__placeholder {
+    font-size: 13px;
+    opacity: 0.72;
+    text-align: center;
+    max-width: 420px;
+    line-height: 1.5;
+  }
+
+  .nimi-dialog__btn {
+    border-radius: 8px;
+    border: 1px solid var(--dialog-border-color);
+    background: var(--color-surface-lowest, #ffffff);
+    color: inherit;
+    padding: 7px 14px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    white-space: nowrap;
+
+    &:hover:not(:disabled) {
+      background: var(--color-surface-high);
+    }
+
+    &:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    &--primary {
+      background: var(--color-primary);
+      border-color: var(--color-primary);
+      color: #ffffff;
+
+      &:hover:not(:disabled) {
+        background: var(--color-primary-darker);
+        border-color: var(--color-primary-darker);
+      }
+    }
+
+    &--danger {
+      border-color: #dc2626;
+      color: #dc2626;
+
+      &:hover:not(:disabled) {
+        background: rgba(220, 38, 38, 0.08);
+      }
+    }
+  }
+
+  .nimi-dialog__banner {
+    border-radius: 8px;
+    padding: 10px 12px;
+    font-size: 12.5px;
+    line-height: 1.45;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+
+    &--info {
+      background: rgba(102, 152, 255, 0.12);
+      border: 1px solid rgba(102, 152, 255, 0.35);
+    }
+
+    &--warn {
+      background: rgba(245, 158, 11, 0.12);
+      border: 1px solid rgba(245, 158, 11, 0.4);
+    }
+
+    &--error {
+      background: rgba(220, 38, 38, 0.1);
+      border: 1px solid rgba(220, 38, 38, 0.35);
+      color: #b91c1c;
+    }
+
+    &--success {
+      background: rgba(38, 128, 41, 0.1);
+      border: 1px solid rgba(38, 128, 41, 0.35);
+    }
+  }
+
+  .nimi-dialog__card {
+    border: 1px solid var(--dialog-border-color);
+    border-radius: 10px;
+    padding: 12px;
+    background: var(--color-surface-mid);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .nimi-dialog__board-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-height: 300px;
+    overflow-y: auto;
+  }
+
+  .nimi-dialog__board-item {
+    border: 1px solid var(--dialog-border-color);
+    border-radius: 8px;
+    padding: 10px 12px;
+    background: var(--color-surface-lowest, #ffffff);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .nimi-dialog__board-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+  }
+
+  .nimi-dialog__board-name {
+    font-size: 13.5px;
+    font-weight: 600;
+  }
+
+  .nimi-dialog__board-sub {
+    font-size: 12px;
+    opacity: 0.72;
+  }
+
+  .nimi-dialog__board-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .nimi-dialog__footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding-top: 10px;
+    border-top: 1px solid var(--dialog-border-color);
+    flex-wrap: wrap;
+  }
+
+  .nimi-dialog__hint {
+    font-size: 12px;
+    opacity: 0.72;
+  }
+}

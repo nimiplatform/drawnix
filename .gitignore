@@ -2,8 +2,11 @@
 
 # compiled output
 dist
+dist-web
 tmp
 /out-tsc
+.nimi/local
+*.nimiapp
 
 # dependencies
 node_modules
@@ -43,3 +46,6 @@ Thumbs.db
 
 .claude/worktrees
 .claude/settings.local.json
+
+**/.vite/
+

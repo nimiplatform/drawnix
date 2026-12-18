@@ -146,6 +146,19 @@ docker pull pubuzhixing/drawnix:latest
   </a>
 </p>
 
+## Nimi Adaptation
+
+This fork adapts [Drawnix](https://github.com/plait-board/drawnix) (MIT License) for Nimi Desktop (`managed-web`) and Hosted Web (`web`) carriers:
+
+- **Upstream repository**: https://github.com/plait-board/drawnix
+- **Upstream baseline commit**: `b138ff867943ddff6c4c79560e10ab6ee3b5600e`
+- **License**: MIT (preserved unchanged from upstream)
+- **Nimi capabilities**:
+  - Guest-preview cold open with `<nimi-shell>` mounted once and passive startup (no forced sign-in wall)
+  - **Nimi AI Canvas Assistant**: streaming AI Mind Map (from topic/notes or expand/summarize selected canvas nodes) and AI Flowchart generation via `scope.client.ai.text.streamTurn` (`slot_id: main`) inserted natively onto the Plait board, plus optional AI Board Illustration via `scope.client.ai.scenarioJobs` (`slot_id: illustration`)
+  - **Nimi PC Saved Boards**: explicit board snapshots via `scope.client.storage` (automatic spill to `storage.assets` with SHA-256 verification for boards > 200 KiB), strict guest-draft isolation, and immediate cleanup on `nimi:scope-change` / `nimi:revoked`
+  - See [NIMI_APP.md](./NIMI_APP.md) / [NIMI_APP.zh.md](./NIMI_APP.zh.md) for user-facing guidance
+
 ## License
 
 [MIT License](https://github.com/plait-board/drawnix/blob/master/LICENSE)

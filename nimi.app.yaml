@@ -1,0 +1,58 @@
+schema_version: 2
+app_id: io.github.nimiplatform.drawnix
+profile: standalone
+manifest_role: submitted-input
+carriers:
+  - managed-web
+  - web
+locales:
+  en:
+    display_name: Drawnix
+    summary: Open-source infinite whiteboard with mind maps, flowcharts, freehand drawing, Markdown/Mermaid import, Nimi AI diagram and illustration generation, and Nimi PC saved boards.
+  zh:
+    display_name: Drawnix 白板
+    summary: 开源无限画布白板，集成思维导图、流程图、自由画笔与 Markdown/Mermaid 导入，支持 Nimi AI 图表与插画生成及 Nimi PC 画布存档。
+surface_tone: auto
+access_mode: guest-preview
+public_slug: drawnix
+routing_mode: spa
+app_access:
+  - runtime.consume
+ai_slots:
+  - slot_id: main
+    capability_contract: text.generate
+    label: AI Mind Map & Flowchart Generator
+    description: Generate structured Markdown mind maps and Mermaid flowcharts from natural-language prompts, and expand or summarize selected canvas nodes.
+    required: true
+  - slot_id: illustration
+    capability_contract: image.generate
+    label: AI Board Illustration
+    description: Optional AI visual illustration generator that creates artwork and inserts it directly onto the Drawnix board.
+    required: false
+remote_access:
+  mode: direct
+storage_policy:
+  kind: nimi-mediated-default
+build:
+  output_dir: dist/renderer
+  build_command: pnpm run build
+  test_command: pnpm run test:app
+  targets:
+    desktop-universal:
+      payload_path: dist/renderer
+      runtime_entry: payload/index.html
+      build_command: pnpm run build
+    web:
+      payload_path: dist-web
+      runtime_entry: payload/index.html
+      build_command: pnpm run build:web
+local_development:
+  electron:
+    renderer_origin: http://127.0.0.1:4407
+  web:
+    command: pnpm run dev:web
+    local_port: 4407
+metadata:
+  icon: assets/icon.png
+  homepage_url: https://github.com/nimiplatform/drawnix
+  support_url: https://github.com/nimiplatform/drawnix/issues

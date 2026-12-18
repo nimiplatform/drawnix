@@ -70,6 +70,13 @@ export type DrawnixProps = {
   onLanguageChange?: (language: Language) => void;
   afterInit?: (board: PlaitBoard) => void;
   tutorial?: boolean;
+  appMenuExtra?: React.ReactNode;
+  extraToolsMenuExtra?: React.ReactNode;
+  creationToolbarExtra?: React.ReactNode;
+  renderOverlay?: (context: {
+    container: HTMLElement | null;
+    board: DrawnixBoard | null;
+  }) => React.ReactNode;
 } & React.HTMLAttributes<HTMLDivElement>;
 
 export type { DrawnixToolState } from './hooks/use-drawnix';
@@ -101,6 +108,10 @@ export const Drawnix: React.FC<DrawnixProps> = ({
   onLanguageChange,
   afterInit,
   tutorial = false,
+  appMenuExtra,
+  extraToolsMenuExtra,
+  creationToolbarExtra,
+  renderOverlay,
 }) => {
   const options: PlaitBoardOptions = {
     readonly: false,
@@ -258,8 +269,11 @@ export const Drawnix: React.FC<DrawnixProps> = ({
             >
               {tutorial && board && <Tutorial />}
             </Board>
-            <AppToolbar></AppToolbar>
-            <CreationToolbar></CreationToolbar>
+            <AppToolbar extraMenuItems={appMenuExtra}></AppToolbar>
+            <CreationToolbar
+              extraToolsMenuItems={extraToolsMenuExtra}
+              extraToolbarAction={creationToolbarExtra}
+            ></CreationToolbar>
             <ZoomToolbar></ZoomToolbar>
             <ThemeToolbar></ThemeToolbar>
             <PopupToolbar></PopupToolbar>
@@ -268,6 +282,7 @@ export const Drawnix: React.FC<DrawnixProps> = ({
             <TTDDialog container={containerRef.current}></TTDDialog>
             <CleanConfirm container={containerRef.current}></CleanConfirm>
             <Toast toast={toast} container={containerRef.current}></Toast>
+            {renderOverlay?.({ container: containerRef.current, board })}
           </Wrapper>
           <canvas className={`${LASER_POINTER_CLASS_NAME} mouse-course-hidden`}></canvas>
         </div>

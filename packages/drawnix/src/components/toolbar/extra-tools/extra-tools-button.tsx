@@ -1,14 +1,16 @@
 import { useBoard } from '@plait-board/react-board';
 import { Popover, PopoverContent, PopoverTrigger } from '../../popover/popover';
 import { PlaitBoard } from '@plait/core';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { ToolButton } from '../../tool-button';
 import { ExtraToolsIcon } from '../../icons';
 import Menu from '../../menu/menu';
 import { MarkdownToDrawnixItem, MermaidToDrawnixItem } from './menu-items';
 import { useI18n } from '../../../i18n';
 
-export const ExtraToolsButton = () => {
+export const ExtraToolsButton = ({
+  extraMenuItems,
+}: { extraMenuItems?: ReactNode } = {}) => {
   const board = useBoard();
   const { t } = useI18n();
   const container = PlaitBoard.getBoardContainer(board);
@@ -44,6 +46,7 @@ export const ExtraToolsButton = () => {
         >
           <MermaidToDrawnixItem></MermaidToDrawnixItem>
           <MarkdownToDrawnixItem></MarkdownToDrawnixItem>
+          {extraMenuItems}
         </Menu>
       </PopoverContent>
     </Popover>
