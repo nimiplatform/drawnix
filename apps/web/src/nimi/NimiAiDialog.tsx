@@ -258,12 +258,7 @@ export function NimiAiDialog({ open, onOpenChange, container }: NimiAiDialogProp
       });
 
       if (result.status === 'connection-required') {
-        // `<nimi-shell>` slides out contextual Nimi Center drawer; stay calm without noisy error toasts.
-        setAiStatusNote(
-          isZh
-            ? '请在 Nimi Center 中连接 Nimi PC 并确认模型槽位后重试。'
-            : 'Connect your Nimi PC and confirm the model slot in Nimi Center, then try again.'
-        );
+        // `<nimi-shell>` slides out contextual Nimi Center drawer; return silently without redundant notices.
         return;
       }
 
@@ -371,11 +366,7 @@ export function NimiAiDialog({ open, onOpenChange, container }: NimiAiDialogProp
       });
 
       if (result.status === 'connection-required') {
-        setAiStatusNote(
-          isZh
-            ? '请在 Nimi Center 中连接 Nimi PC 并为 illustration 槽位选择图像模型后再试。'
-            : 'Connect your Nimi PC and configure the optional "illustration" slot in Nimi Center, then try again.'
-        );
+        // `<nimi-shell>` slides out contextual Nimi Center drawer; return silently without redundant notices.
         return;
       }
 
@@ -501,7 +492,7 @@ export function NimiAiDialog({ open, onOpenChange, container }: NimiAiDialogProp
             data-testid="nimi-ai-tab-illustration"
             onClick={() => setActiveTab('illustration')}
           >
-            {isZh ? 'AI 插画（可选）' : 'AI Illustration (Optional)'}
+            {isZh ? 'AI 插画' : 'AI Illustration'}
           </button>
         </div>
 
@@ -845,8 +836,8 @@ export function NimiAiDialog({ open, onOpenChange, container }: NimiAiDialogProp
                 ) : (
                   <div className="nimi-dialog__placeholder">
                     {isZh
-                      ? 'illustration 为可选图像生成槽位。配置后可直接生成插画并一键插入 Drawnix 白板。'
-                      : 'The "illustration" image slot is optional. Configure an image model in Nimi Center to generate artwork and place it directly onto the Drawnix board.'}
+                      ? '输入画面描述并生成插画，预览后可直接插入 Drawnix 白板。'
+                      : 'Describe an illustration and generate a preview to insert directly onto the Drawnix board.'}
                   </div>
                 )}
               </div>

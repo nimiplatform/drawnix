@@ -13,6 +13,8 @@ import {
   getActiveNimiOperationCount,
   getNimiSessionState,
   initNimiLifecycle,
+  isSlotReady,
+  onNimiSessionCleared,
   registerActiveNimiOperation,
   resetNimiLifecycleForTests,
   setRequireRuntimeOverride,
@@ -28,12 +30,11 @@ import {
   buildBoardSnapshot,
   clearBoardStorageCache,
   computePrefixedSha256,
+  connectAndListSavedBoards,
   deleteBoardFromNimiPc,
-  dismissGuestBoardPrompt,
   getActiveSavedBoardId,
   getCachedSavedBoards,
   INLINE_JSON_LIMIT_BYTES,
-  isGuestBoardPromptDismissed,
   listSavedBoardsPassive,
   loadBoardFromNimiPc,
   saveBoardToNimiPc,
@@ -160,7 +161,7 @@ function createFakeShell(initialScope: NimiAppScope | null = null) {
           pendingRevocation: false,
         }
       : { identity: { status: 'signed-out' }, pendingRevocation: false },
-    getSlotState: vi.fn(() => null),
+    getSlotState: vi.fn((_slotId: string): unknown => null),
     addEventListener: vi.fn((type: string, cb: (event: CustomEvent) => void) => {
       if (!listeners.has(type)) listeners.set(type, new Set());
       listeners.get(type)!.add(cb);
@@ -182,15 +183,24 @@ describe('Drawnix Nimi integration', () => {
     document.body.innerHTML = '';
   });
 
-  it('mounts <nimi-shell> once in guest-preview mode without external analytics or broken base href', () => {
+  it('mounts <nimi-shell> once as an empty sibling in guest-preview mode with non-intrusive dialog chrome', () => {
     const htmlPath = path.resolve(__dirname, '../../index.html');
     const html = readFileSync(htmlPath, 'utf8');
     const shellMatches = html.match(/<nimi-shell\b/g) ?? [];
     expect(shellMatches).toHaveLength(1);
+    expect(html).toMatch(/<nimi-shell[\s\S]*?>\s*<\/nimi-shell>/u);
     expect(html).toContain('app-id="io.github.nimiplatform.drawnix"');
     expect(html).toContain('access-mode="guest-preview"');
     expect(html).not.toContain('cloud.umami.is');
     expect(html).not.toContain('<base href="/"');
+
+    const boardsDialogSource = readFileSync(
+      path.resolve(__dirname, './NimiSavedBoardsDialog.tsx'),
+      'utf8'
+    );
+    expect(boardsDialogSource).not.toContain('Guest Preview');
+    expect(boardsDialogSource).not.toContain('Connected to Nimi PC');
+    expect(boardsDialogSource).not.toContain('nimi-guest-isolation-banner');
   });
 
   it('keeps passive startup and passive board listing silent without calling requireNimiRuntime', async () => {
@@ -210,7 +220,7 @@ describe('Drawnix Nimi integration', () => {
     expect(getNimiSessionState().connected).toBe(false);
   });
 
-  it('guards AI Mind Map generation with requireNimiRuntime and returns connection-required calmly when disconnected', async () => {
+  it('guards AI and Nimi PC storage calls with requireNimiRuntime and returns connection-required calmly when disconnected', async () => {
     const requireSpy = vi.fn(async () => ({
       ok: false as const,
       reason: 'disconnected' as const,
@@ -219,7 +229,7 @@ describe('Drawnix Nimi integration', () => {
     }));
     setRequireRuntimeOverride(requireSpy);
 
-    const result = await streamCanvasDiagram({
+    const aiResult = await streamCanvasDiagram({
       mode: 'mindmap',
       prompt: 'Product launch roadmap',
       language: 'en',
@@ -230,7 +240,24 @@ describe('Drawnix Nimi integration', () => {
       action: 'ai',
       slotId: 'main',
     });
-    expect(result).toEqual({
+    expect(aiResult).toEqual({
+      status: 'connection-required',
+      reason: 'disconnected',
+      prompted: true,
+    });
+
+    const listResult = await connectAndListSavedBoards();
+    expect(listResult).toEqual({
+      status: 'connection-required',
+      reason: 'disconnected',
+      prompted: true,
+    });
+
+    const saveResult = await saveBoardToNimiPc({
+      name: 'Offline Board',
+      snapshot: buildBoardSnapshot({ elements: [] }),
+    });
+    expect(saveResult).toEqual({
       status: 'connection-required',
       reason: 'disconnected',
       prompted: true,
@@ -473,7 +500,66 @@ describe('Drawnix Nimi integration', () => {
     }
   });
 
-  it('aborts active AI operations and clears cached boards/guest prompt state on nimi:scope-change and nimi:revoked', async () => {
+  it('handles carrier-neutral Nimi storage not-found errors via isNimiStorageNotFoundError and rethrows unexpected errors', async () => {
+    const bridgeNotFound = Object.assign(new Error('missing'), { code: 'not-found' });
+    const grpcNotFound = Object.assign(new Error('missing'), {
+      reasonCode: 'APP_STORAGE_ENTRY_NOT_FOUND',
+    });
+    const unexpectedError = Object.assign(new Error('disk full'), { code: 'INTERNAL' });
+
+    const readJson = vi
+      .fn()
+      .mockRejectedValueOnce(bridgeNotFound)
+      .mockRejectedValueOnce(grpcNotFound)
+      .mockRejectedValueOnce(unexpectedError);
+
+    setRequireRuntimeOverride(async () => ({
+      ok: true as const,
+      scope: {
+        viewKey: 'vk-not-found',
+        signal: new AbortController().signal,
+        client: { storage: { readJson } },
+      } as unknown as NimiAppScope,
+    }));
+
+    const first = await connectAndListSavedBoards();
+    expect(first).toEqual({ status: 'connected', viewKey: 'vk-not-found', entries: [] });
+
+    const second = await connectAndListSavedBoards();
+    expect(second).toEqual({ status: 'connected', viewKey: 'vk-not-found', entries: [] });
+
+    await expect(connectAndListSavedBoards()).rejects.toThrow('disk full');
+  });
+
+  it('tracks slot readiness via official isNimiSlotReady helper', () => {
+    const shell = createFakeShell(null);
+    shell.getSlotState = vi.fn((slotId: string) => {
+      if (slotId === 'main') {
+        return {
+          slotId: 'main',
+          modelName: 'qwen3-8b',
+          source: 'local',
+          posture: 'local-configured',
+          ready: true,
+        };
+      }
+      return {
+        slotId: 'illustration',
+        modelName: '',
+        source: 'none',
+        posture: 'unset',
+        ready: false,
+      };
+    });
+
+    attachNimiShell(shell as unknown as NimiShellElement);
+    expect(isSlotReady('main')).toBe(true);
+    expect(isSlotReady('illustration')).toBe(false);
+    expect(getNimiSessionState().slotModels.main?.ready).toBe(true);
+    expect(getNimiSessionState().slotModels.illustration?.ready).toBe(false);
+  });
+
+  it('preserves user state and caches on transient nimi:scope-change, and clears private caches only on explicit sign-out or revocation', async () => {
     const { storage } = createMockStorage();
     const scopeA = {
       viewKey: 'vk-account-a',
@@ -491,30 +577,78 @@ describe('Drawnix Nimi integration', () => {
     });
     expect(saved.status).toBe('saved');
     expect(getCachedSavedBoards()).toHaveLength(1);
-    expect(getActiveSavedBoardId()).not.toBeNull();
+    const savedBoardId = getActiveSavedBoardId();
+    expect(savedBoardId).not.toBeNull();
 
-    dismissGuestBoardPrompt('vk-account-a');
-    expect(isGuestBoardPromptDismissed('vk-account-a')).toBe(true);
+    const clearSpy = vi.fn();
+    const unsubClear = onNimiSessionCleared(clearSpy);
 
-    const abortSpy = vi.fn();
-    registerActiveNimiOperation(abortSpy);
+    // 1. Transient disconnect: MUST abort in-flight ops ONLY, preserving cached state, active board ID, and viewKey.
+    const transientAbortSpy = vi.fn();
+    registerActiveNimiOperation(transientAbortSpy);
+    shell.dispatch('nimi:scope-change', {
+      scope: null,
+      viewKey: 'vk-account-a',
+      retained: true,
+      reason: 'transient-disconnect',
+    });
+    expect(transientAbortSpy).toHaveBeenCalledWith('Nimi session temporarily disconnected');
+    expect(clearSpy).not.toHaveBeenCalled();
+    expect(getCachedSavedBoards()).toHaveLength(1);
+    expect(getActiveSavedBoardId()).toBe(savedBoardId);
+    expect(getNimiSessionState().connected).toBe(false);
+    expect(getNimiSessionState().viewKey).toBe('vk-account-a');
 
-    // Revocation must abort in-flight ops and clear authenticated caches
-    shell.dispatch('nimi:revoked', {});
-    expect(abortSpy).toHaveBeenCalledWith('Nimi session revoked');
+    // Reconnecting to the same account keeps caches intact without firing session clear.
+    shell.dispatch('nimi:scope-change', {
+      scope: scopeA,
+      viewKey: 'vk-account-a',
+      retained: false,
+      reason: 'connected',
+    });
+    expect(clearSpy).not.toHaveBeenCalled();
+    expect(getNimiSessionState().connected).toBe(true);
+    expect(getCachedSavedBoards()).toHaveLength(1);
+
+    // 2. Explicit sign-out: aborts in-flight ops and clears private Nimi PC saved-boards list cache.
+    const signOutAbortSpy = vi.fn();
+    registerActiveNimiOperation(signOutAbortSpy);
+    shell.dispatch('nimi:scope-change', {
+      scope: null,
+      viewKey: null,
+      retained: false,
+      reason: 'signed-out',
+    });
+    expect(signOutAbortSpy).toHaveBeenCalledWith('Nimi session signed out');
+    expect(clearSpy).toHaveBeenCalledTimes(1);
     expect(getCachedSavedBoards()).toHaveLength(0);
     expect(getActiveSavedBoardId()).toBeNull();
-    expect(isGuestBoardPromptDismissed('vk-account-a')).toBe(false);
+    expect(getNimiSessionState().connected).toBe(false);
+    expect(getNimiSessionState().viewKey).toBeNull();
+
+    // 3. Explicit revocation via nimi:revoked also aborts ops and clears private caches.
+    shell.dispatch('nimi:scope-change', {
+      scope: scopeA,
+      viewKey: 'vk-account-a',
+      retained: false,
+      reason: 'connected',
+    });
+    await saveBoardToNimiPc({
+      name: 'Account A Board 2',
+      snapshot: buildBoardSnapshot({ elements: [] }),
+    });
+    expect(getCachedSavedBoards().length).toBeGreaterThan(0);
+
+    const revokeAbortSpy = vi.fn();
+    registerActiveNimiOperation(revokeAbortSpy);
+    shell.dispatch('nimi:revoked', {});
+    expect(revokeAbortSpy).toHaveBeenCalledWith('Nimi session revoked');
+    expect(clearSpy).toHaveBeenCalledTimes(2);
+    expect(getCachedSavedBoards()).toHaveLength(0);
+    expect(getActiveSavedBoardId()).toBeNull();
     expect(getNimiSessionState().connected).toBe(false);
 
-    // Scope change to null must also clear caches cleanly
-    const abortSpy2 = vi.fn();
-    shell.dispatch('nimi:scope-change', { scope: scopeA });
-    expect(getNimiSessionState().connected).toBe(true);
-    registerActiveNimiOperation(abortSpy2);
-    shell.dispatch('nimi:scope-change', { scope: null });
-    expect(abortSpy2).toHaveBeenCalledWith('Nimi session disconnected');
-    expect(getNimiSessionState().connected).toBe(false);
+    unsubClear();
   });
 
   it('extracts text nodes from Plait mind map and geometry elements for AI Expand/Summarize', () => {

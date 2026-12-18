@@ -1,6 +1,7 @@
 import {
   getNimiShell,
   isNimiConnectionRequiredResult,
+  isNimiSlotReady,
   NIMI_CONNECTION_REQUIRED_REASON_CODE,
   requireNimiRuntime,
   waitForNimiShell,
@@ -10,10 +11,15 @@ import {
   type NimiRequireRuntimeOptions,
   type NimiRequireRuntimeReason,
   type NimiRequireRuntimeResult,
+  type NimiScopeChangeReason,
   type NimiShellElement,
 } from '@nimiplatform/app-shell';
 
-export { isNimiConnectionRequiredResult, NIMI_CONNECTION_REQUIRED_REASON_CODE };
+export {
+  isNimiConnectionRequiredResult,
+  isNimiSlotReady,
+  NIMI_CONNECTION_REQUIRED_REASON_CODE,
+};
 
 export const MAIN_SLOT_ID = 'main';
 export const ILLUSTRATION_SLOT_ID = 'illustration';
@@ -26,6 +32,7 @@ export interface NimiSlotModelSummary {
   readonly modelName: string;
   readonly source: string;
   readonly posture: string;
+  readonly ready: boolean;
 }
 
 export interface NimiSessionState {
@@ -182,6 +189,14 @@ export function getNimiSessionState(): NimiSessionState {
   return sessionState;
 }
 
+export function isSlotReady(slotId: string): boolean {
+  const shell = attachedShell ?? (typeof document !== 'undefined' ? getNimiShell() : null);
+  if (shell && typeof shell.getSlotState === 'function') {
+    return isNimiSlotReady(shell.getSlotState(slotId));
+  }
+  return sessionState.slotModels[slotId]?.ready ?? false;
+}
+
 /**
  * Returns the active passive scope if connected and non-aborted.
  * Never prompts or opens Nimi Center.
@@ -234,10 +249,26 @@ function readSlotModels(
         modelName: state.modelName,
         source: state.source,
         posture: state.posture,
+        ready: isNimiSlotReady(state),
       };
     }
   }
   return result;
+}
+
+function isExplicitScopeClear(detail: {
+  readonly retained?: boolean;
+  readonly reason?: NimiScopeChangeReason;
+}): boolean {
+  if (detail.retained === true || detail.reason === 'transient-disconnect') {
+    return false;
+  }
+  return (
+    detail.retained === false ||
+    detail.reason === 'signed-out' ||
+    detail.reason === 'revoked' ||
+    detail.reason === 'manual-disconnect'
+  );
 }
 
 function resolveAccountLabel(snapshot: NimiAppSessionSnapshot | undefined): string | null {
@@ -282,19 +313,38 @@ export function attachNimiShell(shell: NimiShellElement): void {
   });
 
   shell.addEventListener('nimi:scope-change', (event) => {
-    const nextScope = event.detail.scope;
+    const detail = event.detail;
+    const nextScope = detail?.scope ?? null;
     const prevViewKey = activeViewKey;
     if (!nextScope || nextScope.signal.aborted) {
       activeScope = null;
-      activeViewKey = null;
-      notifyCleared('Nimi session disconnected');
-      emitState({
-        nimiMode: isNimiRuntimeBuild(),
-        connected: false,
-        viewKey: null,
-        accountLabel: null,
-        slotModels: readSlotModels(shell),
-      });
+      if (isExplicitScopeClear(detail ?? {})) {
+        activeViewKey = null;
+        const clearReason =
+          detail?.reason === 'revoked'
+            ? 'Nimi session revoked'
+            : detail?.reason === 'signed-out'
+              ? 'Nimi session signed out'
+              : 'Nimi session disconnected';
+        notifyCleared(clearReason);
+        emitState({
+          nimiMode: isNimiRuntimeBuild(),
+          connected: false,
+          viewKey: null,
+          accountLabel: null,
+          slotModels: readSlotModels(shell),
+        });
+      } else {
+        activeViewKey = detail?.viewKey ?? activeViewKey;
+        abortAllActiveNimiOperations('Nimi session temporarily disconnected');
+        emitState({
+          nimiMode: isNimiRuntimeBuild(),
+          connected: false,
+          viewKey: activeViewKey,
+          accountLabel: sessionState.accountLabel,
+          slotModels: readSlotModels(shell),
+        });
+      }
       return;
     }
     if (prevViewKey !== null && prevViewKey !== nextScope.viewKey) {
@@ -355,7 +405,7 @@ export function attachNimiShell(shell: NimiShellElement): void {
       nimiMode: isNimiRuntimeBuild(),
       connected: false,
       viewKey: activeViewKey,
-      accountLabel: null,
+      accountLabel: event.detail.retained ? sessionState.accountLabel : null,
       slotModels: readSlotModels(shell),
     });
   });

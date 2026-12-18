@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, type MutableRefObject } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import {
   Drawnix,
   DrawnixToolState,
@@ -7,10 +7,9 @@ import {
   useI18n,
   type DrawnixBoard,
 } from '@drawnix/drawnix';
-import { BoardTransforms, PlaitBoard, PlaitElement, PlaitTheme, Viewport } from '@plait/core';
-import { useBoard, useListRender } from '@plait-board/react-board';
+import { PlaitElement, PlaitTheme, Viewport } from '@plait/core';
 import localforage from 'localforage';
-import { initNimiLifecycle, onNimiSessionCleared } from '../nimi/runtime';
+import { initNimiLifecycle } from '../nimi/runtime';
 import { getActiveSavedBoardId, setActiveSavedBoardId } from '../nimi/board-storage';
 import { NimiAiDialog } from '../nimi/NimiAiDialog';
 import { NimiSavedBoardsDialog } from '../nimi/NimiSavedBoardsDialog';
@@ -111,44 +110,6 @@ function NimiToolbarActionButton({
   );
 }
 
-function NimiSessionCanvasRestorer({
-  viewingNimiBoardRef,
-  onRestoreGuestBoard,
-}: {
-  viewingNimiBoardRef: MutableRefObject<boolean>;
-  onRestoreGuestBoard: () => Promise<AppValue>;
-}) {
-  const board = useBoard();
-  const listRender = useListRender();
-
-  useEffect(() => {
-    return onNimiSessionCleared(() => {
-      if (!viewingNimiBoardRef.current) {
-        return;
-      }
-      viewingNimiBoardRef.current = false;
-      // Clear authenticated Nimi PC board from live canvas and restore local guest draft.
-      void onRestoreGuestBoard().then((guestValue) => {
-        board.children = guestValue.children;
-        board.viewport = guestValue.viewport || { zoom: 1 };
-        if (guestValue.theme) {
-          board.theme = guestValue.theme;
-        }
-        listRender.update(board.children, {
-          board,
-          parent: board,
-          parentG: PlaitBoard.getElementHost(board),
-        });
-        if (guestValue.children.length > 0) {
-          BoardTransforms.fitViewport(board);
-        }
-      });
-    });
-  }, [board, listRender, onRestoreGuestBoard, viewingNimiBoardRef]);
-
-  return null;
-}
-
 export function App() {
   const [value, setValue] = useState<AppValue>({ children: [] });
   const [initialToolState, setInitialToolState] = useState<Partial<DrawnixToolState>>();
@@ -163,7 +124,6 @@ export function App() {
   const [aiDialogOpen, setAiDialogOpen] = useState(false);
   const [boardsDialogOpen, setBoardsDialogOpen] = useState(false);
   const boardRef = useRef<DrawnixBoard | null>(null);
-  const viewingNimiBoardRef = useRef(false);
 
   // Passive Nimi lifecycle attach (never prompts or opens Nimi Center on cold load).
   useEffect(() => {
@@ -204,16 +164,6 @@ export function App() {
     };
     void loadData();
   }, []);
-
-  const restoreGuestBoard = async (): Promise<AppValue> => {
-    const storedData = await localforage.getItem(MAIN_BOARD_CONTENT_KEY);
-    const guestValue: AppValue = storedData
-      ? (storedData as AppValue)
-      : { children: [], viewport: { zoom: 1 } };
-    setValue(guestValue);
-    setTutorial(!guestValue.children || guestValue.children.length === 0);
-    return guestValue;
-  };
 
   if (!loaded) {
     return null;
@@ -270,10 +220,6 @@ export function App() {
       }
       renderOverlay={({ container }) => (
         <>
-          <NimiSessionCanvasRestorer
-            viewingNimiBoardRef={viewingNimiBoardRef}
-            onRestoreGuestBoard={restoreGuestBoard}
-          />
           <NimiAiDialog
             open={aiDialogOpen}
             onOpenChange={setAiDialogOpen}
@@ -284,7 +230,6 @@ export function App() {
             onOpenChange={setBoardsDialogOpen}
             container={container}
             onBoardLoaded={(loadedValue) => {
-              viewingNimiBoardRef.current = true;
               setValue(loadedValue);
               if (loadedValue.children.length > 0) {
                 setTutorial(false);

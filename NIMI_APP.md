@@ -23,8 +23,8 @@ AI routing and credentials are managed entirely by Nimi Center on your Nimi PC. 
 
 - **Guest Preview (before connecting Nimi):** Your active canvas, tool state, and preferences are auto-saved locally in your browser via `localforage` (IndexedDB / `localStorage`) and remain strictly on your device. Nothing is sent to your Nimi PC until you connect and save explicitly.
 - **Nimi PC Saved Boards (when connected):** Saving a board writes to Nimi Runtime managed storage (`scope.client.storage`) under your connected Nimi account. Boards within the JSON size budget are stored in JSON storage (`drawnix/v1/boards/<id>.json`), while larger boards (such as boards containing embedded images over 200 KiB) automatically spill to Runtime `storage.assets` with SHA-256 integrity verification and an atomic index (`drawnix/v1/boards-index.json`).
-- **Strict guest-draft isolation:** Local guest boards are never silently merged into an authenticated Nimi PC account. When you connect while a non-empty local guest board exists, Drawnix offers an explicit one-time option to save that guest board into your Nimi PC Saved Boards—or keep it local.
-- **Disconnect, revocation, or sign-out:** Active AI text streams and illustration jobs are cancelled immediately, authenticated Nimi PC Saved Boards listings and caches are cleared, and unconfirmed saves are clearly indicated as local-only rather than saved to Nimi PC.
+- **Explicit save & guest-draft isolation:** Local browser drafts are never silently merged into an authenticated Nimi PC account. You decide explicitly when to save or load named boards via **App Menu -> Nimi PC Saved Boards**.
+- **Disconnect, revocation, or sign-out:** Active AI text streams and illustration jobs are cancelled immediately. Transient disconnects preserve your active whiteboard canvas without wiping work; explicit sign-out or revocation clears the cached Nimi PC Saved Boards listing while keeping your active canvas intact.
 
 ## Known limitations
 

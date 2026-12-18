@@ -1,4 +1,5 @@
 import type { NimiAppScope, NimiRequireRuntimeReason } from '@nimiplatform/app-shell';
+import { isNimiStorageNotFoundError } from '@nimiplatform/sdk/app';
 import type { NimiJsonValue } from '@nimiplatform/sdk/contracts';
 import type { PlaitElement, PlaitTheme, Viewport } from '@plait/core';
 import { DrawnixExportedType, VERSIONS, isValidDrawnixData } from '@drawnix/drawnix';
@@ -106,7 +107,6 @@ interface CachedBoardsState {
 
 let cachedState: CachedBoardsState | null = null;
 let activeSavedBoardId: string | null = null;
-const dismissedGuestPromptViewKeys = new Set<string>();
 const cacheListeners = new Set<() => void>();
 
 function notifyCacheListeners(): void {
@@ -122,7 +122,6 @@ function notifyCacheListeners(): void {
 onNimiSessionCleared(() => {
   cachedState = null;
   activeSavedBoardId = null;
-  dismissedGuestPromptViewKeys.clear();
   notifyCacheListeners();
 });
 
@@ -136,7 +135,6 @@ export function subscribeBoardStorageCache(listener: () => void): () => void {
 export function clearBoardStorageCache(): void {
   cachedState = null;
   activeSavedBoardId = null;
-  dismissedGuestPromptViewKeys.clear();
   notifyCacheListeners();
 }
 
@@ -151,17 +149,6 @@ export function getActiveSavedBoardId(): string | null {
 export function setActiveSavedBoardId(id: string | null): void {
   activeSavedBoardId = id;
   notifyCacheListeners();
-}
-
-export function isGuestBoardPromptDismissed(viewKey: string | null): boolean {
-  return Boolean(viewKey && dismissedGuestPromptViewKeys.has(viewKey));
-}
-
-export function dismissGuestBoardPrompt(viewKey: string | null): void {
-  if (viewKey) {
-    dismissedGuestPromptViewKeys.add(viewKey);
-    notifyCacheListeners();
-  }
 }
 
 export async function computePrefixedSha256(bytes: Uint8Array): Promise<string> {
@@ -185,28 +172,6 @@ function asChunkedStream(bytes: Uint8Array): AsyncIterable<Uint8Array> {
       }
     },
   };
-}
-
-function isNotFoundError(error: unknown): boolean {
-  if (!error || typeof error !== 'object') {
-    return false;
-  }
-  const record = error as {
-    code?: unknown;
-    reasonCode?: unknown;
-    status?: unknown;
-    message?: unknown;
-  };
-  const combined =
-    `${String(record.code ?? '')} ${String(record.reasonCode ?? '')} ${String(record.message ?? '')}`.toLowerCase();
-  return (
-    record.status === 404 ||
-    combined.includes('not-found') ||
-    combined.includes('not_found') ||
-    combined.includes('not found') ||
-    combined.includes('enoent') ||
-    combined.includes('missing')
-  );
 }
 
 async function readAssetBytes(
@@ -285,7 +250,7 @@ async function readIndex(
     const doc = await storage.readJson(BOARDS_INDEX_PATH);
     return parseBoardsIndex(doc.value);
   } catch (error) {
-    if (isNotFoundError(error)) {
+    if (isNimiStorageNotFoundError(error)) {
       return null;
     }
     throw error;
@@ -318,8 +283,11 @@ export async function listSavedBoardsPassive(): Promise<{
 }> {
   const scope = getPassiveNimiScope();
   if (!scope) {
-    cachedState = null;
-    return { connected: false, viewKey: null, entries: [] };
+    return {
+      connected: false,
+      viewKey: cachedState?.viewKey ?? null,
+      entries: [...(cachedState?.entries ?? [])],
+    };
   }
   const index = await readIndex(scope.client.storage);
   const entries = [...(index?.entries ?? [])].sort((a, b) => b.savedAt.localeCompare(a.savedAt));
@@ -506,7 +474,6 @@ export async function saveBoardToNimiPc(input: {
     revision: nextIndex.revision,
   };
   activeSavedBoardId = nextEntry.id;
-  dismissedGuestPromptViewKeys.add(scope.viewKey);
   notifyCacheListeners();
 
   return {
@@ -539,10 +506,17 @@ export async function loadBoardFromNimiPc(entryId: string): Promise<LoadBoardRes
     return { status: 'not-found' };
   }
 
-  const snapshot = await readBoardPayload(storage, entry);
-  activeSavedBoardId = entry.id;
-  notifyCacheListeners();
-  return { status: 'loaded', entry, snapshot };
+  try {
+    const snapshot = await readBoardPayload(storage, entry);
+    activeSavedBoardId = entry.id;
+    notifyCacheListeners();
+    return { status: 'loaded', entry, snapshot };
+  } catch (error) {
+    if (isNimiStorageNotFoundError(error)) {
+      return { status: 'not-found' };
+    }
+    throw error;
+  }
 }
 
 export async function deleteBoardFromNimiPc(entryId: string): Promise<DeleteBoardResult> {
