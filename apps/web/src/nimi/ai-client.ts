@@ -457,6 +457,7 @@ export async function streamCanvasDiagram(
 interface ImageSlotCapabilities {
   readonly supportedAspectRatios: readonly string[];
   readonly supportedSizes: readonly string[];
+  readonly supportsNegativePrompt?: boolean;
 }
 
 interface ResolvedImageSlotProfile {
@@ -667,10 +668,8 @@ export async function generateBoardIllustration(
     ? `${prompt}${/[.!?。！？]$/.test(prompt) ? ' ' : '. '}Style: ${styleText}`
     : prompt;
   const requestedRatio = input.aspectRatio ?? '16:9';
-  const dimensions = resolveImageDimensions(
-    await readImageSlotProfile(scope, ILLUSTRATION_SLOT_ID),
-    requestedRatio
-  );
+  const slotProfile = await readImageSlotProfile(scope, ILLUSTRATION_SLOT_ID);
+  const dimensions = resolveImageDimensions(slotProfile, requestedRatio);
   if (scope.signal.aborted || input.signal?.aborted) {
     return { status: 'cancelled' };
   }
@@ -678,7 +677,10 @@ export async function generateBoardIllustration(
   const spec: NimiLocalAppImageGenerateSpec = {
     type: 'image-generate',
     prompt: finalPrompt,
-    negativePrompt: (input.negativePrompt ?? '').trim(),
+    negativePrompt:
+      slotProfile.imageCaps?.supportsNegativePrompt === false
+        ? ''
+        : (input.negativePrompt ?? '').trim(),
     n: 1,
     size: dimensions.size,
     aspectRatio: dimensions.aspectRatio,
