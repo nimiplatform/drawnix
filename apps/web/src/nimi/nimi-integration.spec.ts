@@ -6,7 +6,11 @@ import {
   type NimiAppScope,
   type NimiShellElement,
 } from '@nimiplatform/app-shell';
-import type { NimiLocalAppScenarioJobEvent, NimiLocalAppTextTurnEvent } from '@nimiplatform/sdk/app';
+import type {
+  NimiLocalAppImageGenerateSpec,
+  NimiLocalAppScenarioJobEvent,
+  NimiLocalAppTextTurnEvent,
+} from '@nimiplatform/sdk/app';
 import type { PlaitBoard, PlaitElement } from '@plait/core';
 import {
   attachNimiShell,
@@ -446,6 +450,183 @@ describe('Drawnix Nimi integration', () => {
       expect(result.width).toBe(1024);
       expect(result.mimeType).toBe('image/png');
     }
+  });
+
+  it('resolves local SD vs cloud image.generate capabilities and folds style into prompt', async () => {
+    const pngBytes = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
+    const completedJob = {
+      jobId: 'job-art-cap',
+      scenarioType: 'image-generate',
+      status: 'completed',
+      progressPercent: 100,
+      progressCurrentStep: 10,
+      progressTotalSteps: 10,
+      reasonCode: '',
+      reasonDetail: '',
+      artifacts: [
+        {
+          artifactRole: 'primary',
+          artifactId: 'art-cap-1',
+          mimeType: 'image/png',
+          bytes: pngBytes,
+          sizeBytes: pngBytes.byteLength,
+          sha256: 'sha256:cap',
+          durationMs: 0,
+          width: 1344,
+          height: 768,
+          sampleRateHz: 0,
+          channels: 0,
+        },
+      ],
+      traceId: 'tr-cap',
+      createdAt: null,
+      updatedAt: null,
+    };
+
+    const runWithProfile = async (
+      aiConfigSnapshot: unknown,
+      input: { aspectRatio?: '16:9' | '1:1' | '4:3'; style?: string }
+    ): Promise<NimiLocalAppImageGenerateSpec> => {
+      const submitSpy = vi.fn(async (_spec: NimiLocalAppImageGenerateSpec) => ({
+        job: completedJob,
+      }));
+      setRequireRuntimeOverride(async () => ({
+        ok: true as const,
+        scope: {
+          viewKey: 'vk-cap',
+          signal: new AbortController().signal,
+          client: {
+            aiConfig: {
+              get: vi.fn(async () => aiConfigSnapshot),
+            },
+            ai: {
+              scenarioJobs: {
+                submit: submitSpy,
+                subscribe: vi.fn(),
+                get: vi.fn(),
+                cancel: vi.fn(async () => undefined),
+              },
+              artifacts: { read: vi.fn() },
+            },
+          },
+        } as unknown as NimiAppScope,
+      }));
+
+      const res = await generateBoardIllustration({
+        prompt: 'Distributed architecture diagram',
+        ...input,
+      });
+      expect(res.status).toBe('completed');
+      const submittedSpec = submitSpy.mock.calls[0]?.[0];
+      if (!submittedSpec) {
+        throw new Error('Expected submit to be called with image spec');
+      }
+      return submittedSpec;
+    };
+
+    // Local SD: empty supportedAspectRatios -> aspectRatio '', aligned pixel size, style folded into prompt
+    const localSnapshot = {
+      effectiveSelections: [
+        {
+          capabilityContract: 'image.generate',
+          resource: {
+            oneofKind: 'local',
+            local: {
+              capabilityProfile: {
+                detail: {
+                  oneofKind: 'image',
+                  image: {
+                    supportedAspectRatios: [],
+                    supportedSizes: [],
+                  },
+                },
+              },
+            },
+          },
+        },
+      ],
+    };
+
+    const local16x9 = await runWithProfile(localSnapshot, {
+      aspectRatio: '16:9',
+      style: 'whiteboard sketch',
+    });
+    expect(local16x9.size).toBe('1344x768');
+    expect(local16x9.aspectRatio).toBe('');
+    expect(local16x9.style).toBe('');
+    expect(local16x9.quality).toBe('');
+    expect(local16x9.prompt).toBe('Distributed architecture diagram. Style: whiteboard sketch');
+
+    const local1x1 = await runWithProfile(localSnapshot, { aspectRatio: '1:1' });
+    expect(local1x1.size).toBe('1024x1024');
+    expect(local1x1.aspectRatio).toBe('');
+    expect(local1x1.prompt).toBe('Distributed architecture diagram');
+
+    const local4x3 = await runWithProfile(localSnapshot, { aspectRatio: '4:3' });
+    expect(local4x3.size).toBe('1152x896');
+    expect(local4x3.aspectRatio).toBe('');
+
+    // Explicit supportedSizes pixel list with empty supportedAspectRatios -> picks closest pixel WxH
+    const explicitSizesSpec = await runWithProfile(
+      {
+        effectiveSelections: [
+          {
+            capabilityContract: 'image.generate',
+            capabilityProfile: {
+              detail: {
+                oneofKind: 'image',
+                image: {
+                  supportedAspectRatios: [],
+                  supportedSizes: ['1024x1024', '1792x1024'],
+                },
+              },
+            },
+          },
+        ],
+      },
+      { aspectRatio: '16:9' }
+    );
+    expect(explicitSizesSpec.size).toBe('1792x1024');
+    expect(explicitSizesSpec.aspectRatio).toBe('');
+
+    // Cloud profile (e.g. Gemini scale-tier sizes + aspect ratios): sends aspectRatio and empty size
+    const cloudSnapshot = {
+      effectiveSelections: [
+        {
+          capabilityContract: 'image.generate',
+          resource: {
+            oneofKind: 'cloud',
+            cloud: {
+              target: {
+                capabilityProfile: {
+                  detail: {
+                    oneofKind: 'image',
+                    image: {
+                      supportedAspectRatios: ['1:1', '3:4', '16:9'],
+                      supportedSizes: ['1K', '2K', '4K'],
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      ],
+    };
+
+    const cloud16x9 = await runWithProfile(cloudSnapshot, {
+      aspectRatio: '16:9',
+      style: 'flat vector',
+    });
+    expect(cloud16x9.aspectRatio).toBe('16:9');
+    expect(cloud16x9.size).toBe('');
+    expect(cloud16x9.style).toBe('');
+    expect(cloud16x9.quality).toBe('');
+    expect(cloud16x9.prompt).toBe('Distributed architecture diagram. Style: flat vector');
+
+    const cloudClosest = await runWithProfile(cloudSnapshot, { aspectRatio: '4:3' });
+    expect(['1:1', '16:9']).toContain(cloudClosest.aspectRatio);
+    expect(cloudClosest.size).toBe('');
   });
 
   it('saves small boards to JSON storage, spills >200 KiB boards to storage.assets with SHA-256 verification, and deletes cleanly', async () => {

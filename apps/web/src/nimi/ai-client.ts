@@ -5,7 +5,7 @@ import type {
   NimiLocalAppTextMessage,
   NimiLocalAppTextTurnEvent,
 } from '@nimiplatform/sdk/app';
-import type { NimiRequireRuntimeReason } from '@nimiplatform/app-shell';
+import type { NimiAppScope, NimiRequireRuntimeReason } from '@nimiplatform/app-shell';
 import { getSelectedElements, type PlaitBoard, type PlaitElement } from '@plait/core';
 import {
   guardNimiRuntime,
@@ -454,6 +454,174 @@ export async function streamCanvasDiagram(
 
 // ── Optional AI Board Illustration (`slotId: "illustration"`) ───────────────
 
+interface ImageSlotCapabilities {
+  readonly supportedAspectRatios: readonly string[];
+  readonly supportedSizes: readonly string[];
+}
+
+interface ResolvedImageSlotProfile {
+  readonly imageCaps: ImageSlotCapabilities | null;
+  readonly resourceKind: 'local' | 'cloud' | 'external' | null;
+}
+
+const ALIGNED_RATIO_SIZES: Readonly<Record<string, string>> = {
+  '1:1': '1024x1024',
+  '16:9': '1344x768',
+  '9:16': '768x1344',
+  '4:3': '1152x896',
+  '3:4': '896x1152',
+};
+
+function parseAspectRatio(value: string): number | null {
+  const match = /^(\d+(?:\.\d+)?):(\d+(?:\.\d+)?)$/.exec(value.trim());
+  if (!match) {
+    return null;
+  }
+  const width = Number(match[1]);
+  const height = Number(match[2]);
+  if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
+    return null;
+  }
+  return width / height;
+}
+
+function parsePixelSize(
+  value: string
+): { readonly width: number; readonly height: number; readonly raw: string } | null {
+  const match = /^(\d+)x(\d+)$/i.exec(value.trim());
+  if (!match) {
+    return null;
+  }
+  const width = Number(match[1]);
+  const height = Number(match[2]);
+  if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
+    return null;
+  }
+  return { width, height, raw: `${width}x${height}` };
+}
+
+function pickAspectRatio(supported: readonly string[], requested: string): string | null {
+  const trimmed = requested.trim();
+  if (!trimmed || supported.length === 0) {
+    return null;
+  }
+  const exact = supported.find((ratio) => ratio.trim() === trimmed);
+  if (exact) {
+    return exact.trim();
+  }
+  const target = parseAspectRatio(trimmed);
+  if (target === null) {
+    return supported[0]?.trim() || null;
+  }
+  let best: string | null = null;
+  let bestDiff = Number.POSITIVE_INFINITY;
+  for (const candidate of supported) {
+    const ratio = parseAspectRatio(candidate);
+    if (ratio === null) {
+      continue;
+    }
+    const diff = Math.abs(Math.log(ratio / target));
+    if (diff < bestDiff) {
+      bestDiff = diff;
+      best = candidate.trim();
+    }
+  }
+  return best ?? supported[0]?.trim() ?? null;
+}
+
+function pickPixelSizeForRatio(
+  supportedSizes: readonly string[],
+  requestedRatio: string
+): string | null {
+  const pixelSizes = supportedSizes
+    .map(parsePixelSize)
+    .filter((entry): entry is NonNullable<typeof entry> => entry !== null);
+  if (pixelSizes.length === 0) {
+    return null;
+  }
+  const preferred = ALIGNED_RATIO_SIZES[requestedRatio];
+  if (preferred) {
+    const exact = pixelSizes.find((entry) => entry.raw === preferred);
+    if (exact) {
+      return exact.raw;
+    }
+  }
+  const target = parseAspectRatio(requestedRatio);
+  if (target === null) {
+    return pixelSizes[0].raw;
+  }
+  let best = pixelSizes[0];
+  let bestDiff = Math.abs(Math.log(best.width / best.height / target));
+  for (let i = 1; i < pixelSizes.length; i += 1) {
+    const entry = pixelSizes[i];
+    const diff = Math.abs(Math.log(entry.width / entry.height / target));
+    if (diff < bestDiff) {
+      bestDiff = diff;
+      best = entry;
+    }
+  }
+  return best.raw;
+}
+
+async function readImageSlotProfile(
+  scope: NimiAppScope,
+  slotId: string
+): Promise<ResolvedImageSlotProfile> {
+  if (typeof scope.client.aiConfig?.get !== 'function') {
+    return { imageCaps: null, resourceKind: null };
+  }
+  try {
+    const snapshot = await scope.client.aiConfig.get({ slotId });
+    const selection =
+      snapshot?.effectiveSelections?.find((s) => s.capabilityContract === 'image.generate') ??
+      snapshot?.effectiveSelections?.[0];
+    const resourceKind = selection?.resource?.oneofKind ?? null;
+    const profile =
+      selection?.capabilityProfile ??
+      (selection?.resource?.oneofKind === 'local'
+        ? selection.resource.local?.capabilityProfile
+        : selection?.resource?.oneofKind === 'cloud'
+          ? selection.resource.cloud?.target?.capabilityProfile
+          : selection?.resource?.oneofKind === 'external'
+            ? selection.resource.external?.target?.capabilityProfile
+            : undefined);
+    const imageCaps = profile?.detail?.oneofKind === 'image' ? profile.detail.image : null;
+    return { imageCaps, resourceKind };
+  } catch {
+    return { imageCaps: null, resourceKind: null };
+  }
+}
+
+function resolveImageDimensions(
+  resolved: ResolvedImageSlotProfile,
+  requestedRatio: string | undefined
+): { readonly size: string; readonly aspectRatio: string } {
+  const ratio = requestedRatio?.trim() ?? '';
+  if (!ratio) {
+    return { size: '', aspectRatio: '' };
+  }
+  const supportedRatios = resolved.imageCaps?.supportedAspectRatios ?? [];
+  if (supportedRatios.length > 0) {
+    const matchedRatio = pickAspectRatio(supportedRatios, ratio);
+    if (matchedRatio) {
+      return { aspectRatio: matchedRatio, size: '' };
+    }
+  }
+  const supportedSizes = resolved.imageCaps?.supportedSizes ?? [];
+  const matchedSize = pickPixelSizeForRatio(supportedSizes, ratio);
+  if (matchedSize) {
+    return { aspectRatio: '', size: matchedSize };
+  }
+  if (
+    supportedSizes.length === 0 &&
+    (resolved.resourceKind === 'local' ||
+      (resolved.imageCaps !== null && resolved.resourceKind !== 'cloud'))
+  ) {
+    return { aspectRatio: '', size: ALIGNED_RATIO_SIZES[ratio] ?? '' };
+  }
+  return { aspectRatio: '', size: '' };
+}
+
 function makeSubmissionId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
     return `drawnix-art-${crypto.randomUUID()}`;
@@ -494,15 +662,28 @@ export async function generateBoardIllustration(
     return { status: 'cancelled' };
   }
 
+  const styleText = (input.style ?? '').trim();
+  const finalPrompt = styleText
+    ? `${prompt}${/[.!?。！？]$/.test(prompt) ? ' ' : '. '}Style: ${styleText}`
+    : prompt;
+  const requestedRatio = input.aspectRatio ?? '16:9';
+  const dimensions = resolveImageDimensions(
+    await readImageSlotProfile(scope, ILLUSTRATION_SLOT_ID),
+    requestedRatio
+  );
+  if (scope.signal.aborted || input.signal?.aborted) {
+    return { status: 'cancelled' };
+  }
+
   const spec: NimiLocalAppImageGenerateSpec = {
     type: 'image-generate',
-    prompt,
+    prompt: finalPrompt,
     negativePrompt: (input.negativePrompt ?? '').trim(),
     n: 1,
-    size: '',
-    aspectRatio: input.aspectRatio ?? '16:9',
+    size: dimensions.size,
+    aspectRatio: dimensions.aspectRatio,
     quality: '',
-    style: (input.style ?? '').trim(),
+    style: '',
     outputFormat: 'png',
   };
 
