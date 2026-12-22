@@ -4,10 +4,12 @@ import type { NimiJsonValue } from '@nimiplatform/sdk/contracts';
 import type { PlaitElement, PlaitTheme, Viewport } from '@plait/core';
 import { DrawnixExportedType, VERSIONS, isValidDrawnixData } from '@drawnix/drawnix';
 import {
+  getNimiSessionState,
   getPassiveNimiScope,
   guardNimiRuntime,
   isNimiConnectionRequiredResult,
   onNimiSessionCleared,
+  resolveNimiScopeViewKey,
 } from './runtime';
 
 export const BOARDS_INDEX_PATH = 'drawnix/v1/boards-index.json';
@@ -124,6 +126,14 @@ onNimiSessionCleared(() => {
   activeSavedBoardId = null;
   notifyCacheListeners();
 });
+
+function reconcileCachedViewKey(viewKey: string): void {
+  if (cachedState && cachedState.viewKey !== viewKey) {
+    cachedState = null;
+    activeSavedBoardId = null;
+    notifyCacheListeners();
+  }
+}
 
 export function subscribeBoardStorageCache(listener: () => void): () => void {
   cacheListeners.add(listener);
@@ -283,21 +293,27 @@ export async function listSavedBoardsPassive(): Promise<{
 }> {
   const scope = getPassiveNimiScope();
   if (!scope) {
+    const currentViewKey = getNimiSessionState().viewKey;
+    if (cachedState && currentViewKey !== null && cachedState.viewKey !== currentViewKey) {
+      clearBoardStorageCache();
+    }
     return {
       connected: false,
       viewKey: cachedState?.viewKey ?? null,
       entries: [...(cachedState?.entries ?? [])],
     };
   }
+  const viewKey = resolveNimiScopeViewKey(scope);
+  reconcileCachedViewKey(viewKey);
   const index = await readIndex(scope.client.storage);
   const entries = [...(index?.entries ?? [])].sort((a, b) => b.savedAt.localeCompare(a.savedAt));
   cachedState = {
-    viewKey: scope.viewKey,
+    viewKey,
     entries,
     revision: index?.revision ?? 0,
   };
   notifyCacheListeners();
-  return { connected: true, viewKey: scope.viewKey, entries };
+  return { connected: true, viewKey, entries };
 }
 
 /** Explicit user-initiated connect & list for the Nimi PC Saved Boards dialog. */
@@ -317,17 +333,19 @@ export async function connectAndListSavedBoards(): Promise<ListSavedBoardsResult
     throw new Error('Nimi PC Saved Boards unavailable.');
   }
 
+  const viewKey = resolveNimiScopeViewKey(guard.scope);
+  reconcileCachedViewKey(viewKey);
   const index = await readIndex(guard.scope.client.storage);
   const entries = [...(index?.entries ?? [])].sort((a, b) => b.savedAt.localeCompare(a.savedAt));
   cachedState = {
-    viewKey: guard.scope.viewKey,
+    viewKey,
     entries,
     revision: index?.revision ?? 0,
   };
   notifyCacheListeners();
   return {
     status: 'connected',
-    viewKey: guard.scope.viewKey,
+    viewKey,
     entries,
   };
 }
@@ -432,6 +450,8 @@ export async function saveBoardToNimiPc(input: {
   }
 
   const scope = guard.scope;
+  const viewKey = resolveNimiScopeViewKey(scope);
+  reconcileCachedViewKey(viewKey);
   if (scope.signal.aborted) {
     return { status: 'connection-required', reason: 'disconnected', prompted: false };
   }
@@ -469,7 +489,7 @@ export async function saveBoardToNimiPc(input: {
   }
 
   cachedState = {
-    viewKey: scope.viewKey,
+    viewKey,
     entries: [...nextIndex.entries],
     revision: nextIndex.revision,
   };
@@ -499,6 +519,7 @@ export async function loadBoardFromNimiPc(entryId: string): Promise<LoadBoardRes
     throw new Error('Unable to load board from Nimi PC.');
   }
 
+  reconcileCachedViewKey(resolveNimiScopeViewKey(guard.scope));
   const storage = guard.scope.client.storage;
   const index = await readIndex(storage);
   const entry = index?.entries.find((item) => item.id === entryId);
@@ -535,6 +556,8 @@ export async function deleteBoardFromNimiPc(entryId: string): Promise<DeleteBoar
     throw new Error('Unable to delete board from Nimi PC.');
   }
 
+  const viewKey = resolveNimiScopeViewKey(guard.scope);
+  reconcileCachedViewKey(viewKey);
   const storage = guard.scope.client.storage;
   const currentIndex = await readIndex(storage);
   const prevEntries = currentIndex?.entries ?? [];
@@ -555,7 +578,7 @@ export async function deleteBoardFromNimiPc(entryId: string): Promise<DeleteBoar
   }
 
   cachedState = {
-    viewKey: guard.scope.viewKey,
+    viewKey,
     entries: [...nextIndex.entries],
     revision: nextIndex.revision,
   };

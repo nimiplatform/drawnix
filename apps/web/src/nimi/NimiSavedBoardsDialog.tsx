@@ -21,7 +21,7 @@ import {
   type DrawnixBoardSnapshot,
   type SavedBoardEntry,
 } from './board-storage';
-import { getNimiSessionState, subscribeNimiSession } from './runtime';
+import { getNimiSessionState, onNimiSessionCleared, subscribeNimiSession } from './runtime';
 import { NimiBoardsIcon } from './NimiIcons';
 import './nimi-dialogs.scss';
 
@@ -85,9 +85,17 @@ export function NimiSavedBoardsDialog({
       setEntries([...getCachedSavedBoards()]);
       setActiveId(getActiveSavedBoardId());
     });
+    const unsubCleared = onNimiSessionCleared(() => {
+      setEntries([]);
+      setActiveId(null);
+      setBoardName('');
+      setNotice(null);
+      setError(null);
+    });
     return () => {
       unsubSession();
       unsubCache();
+      unsubCleared();
     };
   }, []);
 

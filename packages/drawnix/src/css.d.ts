@@ -1,7 +1,7 @@
-import 'csstype';
+import 'react';
 
-declare module 'csstype' {
-  interface Properties {
+declare module 'react' {
+  interface CSSProperties {
     '--max-width'?: number | string;
     '--swatch-color'?: string;
     '--gap'?: number | string;

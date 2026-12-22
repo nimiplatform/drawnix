@@ -12,6 +12,8 @@
     "dev:renderer": "vite --config apps/web/vite.config.ts --host 127.0.0.1 --port 4407 --strictPort",
     "build": "vite build --config apps/web/vite.config.ts",
     "build:web": "vite build --config apps/web/vite.config.ts --mode web",
+    "build:web:release": "node scripts/build-web-release.mjs",
+    "typecheck": "tsc --noEmit -p packages/react-text/tsconfig.lib.json && tsc --noEmit -p packages/react-board/tsconfig.lib.json && tsc --noEmit -p packages/drawnix/tsconfig.lib.json && tsc --noEmit -p apps/web/tsconfig.app.json && tsc --noEmit -p apps/web/tsconfig.spec.json",
     "build:packages": "nx run-many -t=build --projects=react-board,react-text,drawnix,web",
     "lint": "oxlint",
     "format": "oxfmt",
@@ -49,8 +51,8 @@
     "slate-history": "^0.115.0",
     "slate-react": "^0.116.0",
     "tslib": "^2.3.0",
-    "@nimiplatform/sdk": "^0.26.0",
-    "@nimiplatform/app-shell": "^0.26.0"
+    "@nimiplatform/sdk": "^0.27.0",
+    "@nimiplatform/app-shell": "^0.27.0"
   },
   "devDependencies": {
     "@babel/core": "^7.14.5",
@@ -88,7 +90,7 @@
     "vite": "^8.4.2",
     "vite-plugin-dts": "^4.5.3",
     "vitest": "^4.1.9",
-    "@nimiplatform/app-tools": "^0.17.0",
+    "@nimiplatform/app-tools": "^0.18.0",
     "@nimiplatform/nimi-coding": "^0.7.1"
   }
 }
