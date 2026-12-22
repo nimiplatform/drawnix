@@ -47,14 +47,6 @@ type SessionListener = (state: NimiSessionState) => void;
 type ClearListener = (reason: string) => void;
 type LastDisconnectReason = NimiScopeChangeReason | 'disconnected' | null;
 
-const REVOCATION_REASON_CODES = new Set<string>([
-  'RUNTIME_CLIENT_SOURCE_PAUSED',
-  'RUNTIME_CLIENT_NOT_ADMITTED',
-  'SOURCE_NOT_ALLOWED',
-  'RUNTIME_CLIENT_CONTEXT_INVALID',
-  'PRIMARY_RUNTIME_BINDING_CHANGED',
-  'RUNTIME_CLIENT_SOURCE_CHANGED',
-]);
 
 const sessionListeners = new Set<SessionListener>();
 const clearListeners = new Set<ClearListener>();
@@ -166,61 +158,14 @@ function readIdentityViewKey(snapshot: NimiAppSessionSnapshot | undefined): stri
     : null;
 }
 
-function isSnapshotRevoked(snapshot: NimiAppSessionSnapshot | undefined): boolean {
-  if (!snapshot) {
-    return false;
-  }
-  return (
-    Boolean(snapshot.pendingRevocation) ||
-    REVOCATION_REASON_CODES.has(snapshot.issue?.reasonCode ?? '')
-  );
-}
-
-/**
- * Resolves a unified stable viewKey across Hosted Web and Desktop:
- * - Prefer an explicit viewKey (e.g. `nimi:scope-change` `detail.viewKey`).
- * - Otherwise prefer `shell.snapshot.webView.viewKey` when present and matching `scope`
- *   (or when `scope` is null, honoring a retained webView across transient disconnects).
- * - Otherwise fall back to `scope.viewKey` (Desktop where `webView === null`).
- * - NEVER falls back to `snapshot.identity.viewKey`, which is a separate namespace.
- */
-export function resolveStableViewKey(
-  shell: NimiShellElement | null | undefined,
-  scope: NimiAppScope | null | undefined,
-  explicitViewKey?: string | null
-): string | null {
-  if (typeof explicitViewKey === 'string' && explicitViewKey.length > 0) {
-    return explicitViewKey;
-  }
-  const webView = shell?.snapshot?.webView ?? null;
-  if (webView?.viewKey) {
-    if (!scope) {
-      return webView.viewKey;
-    }
-    const snapshotRuntime = shell?.snapshot?.runtime;
-    const matchesScope =
-      webView.scope === scope ||
-      (webView.scope != null && webView.scope.viewKey === scope.viewKey) ||
-      (webView.scope == null &&
-        (shell?.scope === scope ||
-          (snapshotRuntime?.status === 'connected' && snapshotRuntime.scope === scope)));
-    if (matchesScope) {
-      return webView.viewKey;
-    }
-  }
-  return scope?.viewKey ?? null;
-}
-
-/**
- * Resolves the stable storage/session viewKey for a live `NimiAppScope` using
- * the currently attached `<nimi-shell>` (if any).
- */
 export function resolveNimiScopeViewKey(scope: NimiAppScope): string {
   const shell = getActiveShell();
-  if (scope === activeScope && activeViewKey !== null && !shell?.snapshot?.webView?.viewKey) {
-    return activeViewKey;
+  if (!shell) return scope.viewKey;
+  if (!shell.snapshot.revoked) {
+    if (scope === activeScope && activeViewKey !== null) return activeViewKey;
+    if (shell.snapshot.view?.scope === scope) return shell.snapshot.view.viewKey;
   }
-  return resolveStableViewKey(shell, scope) ?? scope.viewKey;
+  throw new DOMException('Nimi session changed', 'AbortError');
 }
 
 export async function guardNimiRuntime(
@@ -293,6 +238,7 @@ export function getNimiSessionState(): NimiSessionState {
 }
 
 export function isSlotReady(slotId: string): boolean {
+  if (revocationCleared) return false;
   const shell = attachedShell ?? (typeof document !== 'undefined' ? getNimiShell() : null);
   if (shell && typeof shell.getSlotState === 'function') {
     return isNimiSlotReady(shell.getSlotState(slotId));
@@ -305,11 +251,12 @@ export function isSlotReady(slotId: string): boolean {
  * Never prompts or opens Nimi Center.
  */
 export function getPassiveNimiScope(): NimiAppScope | null {
+  if (revocationCleared) return null;
   if (activeScope && !activeScope.signal.aborted) {
     return activeScope;
   }
   const shell = attachedShell ?? (typeof document !== 'undefined' ? getNimiShell() : null);
-  const scope = shell?.scope ?? null;
+  const scope = shell?.snapshot.view?.scope ?? null;
   if (scope && !scope.signal.aborted) {
     return scope;
   }
@@ -387,9 +334,9 @@ function resolveAccountLabel(snapshot: NimiAppSessionSnapshot | undefined): stri
 }
 
 function syncFromShell(shell: NimiShellElement): void {
-  const revoked = isSnapshotRevoked(shell.snapshot);
-  const scope = !revoked && shell.scope && !shell.scope.signal.aborted ? shell.scope : null;
-  const nextViewKey = revoked ? null : resolveStableViewKey(shell, scope);
+  const { revoked, view } = shell.snapshot;
+  const scope = !revoked && view?.scope && !view.scope.signal.aborted ? view.scope : null;
+  const nextViewKey = revoked ? null : (view?.viewKey ?? null);
   const nextIdentityViewKey = revoked ? null : readIdentityViewKey(shell.snapshot);
   const prevViewKey = activeViewKey;
   const identitySwitched =
@@ -445,10 +392,15 @@ export function attachNimiShell(shell: NimiShellElement): void {
   });
 
   shell.addEventListener('nimi:slot-change', () => {
+    if (revocationCleared || shell.snapshot.revoked) return;
     emitState({ ...sessionState, slotModels: readSlotModels(shell) });
   });
 
   shell.addEventListener('nimi:scope-change', (event) => {
+    if (shell.snapshot.revoked) {
+      syncFromShell(shell);
+      return;
+    }
     const detail = event.detail;
     const nextScope = detail?.scope ?? null;
     const prevViewKey = activeViewKey;
@@ -492,10 +444,7 @@ export function attachNimiShell(shell: NimiShellElement): void {
             reason === 'revoked' || reason === 'signed-out' ? {} : readSlotModels(shell),
         });
       } else {
-        const nextRetainedViewKey =
-          resolveStableViewKey(shell, null, detail?.viewKey) ??
-          nextScope?.viewKey ??
-          activeViewKey;
+        const nextRetainedViewKey = detail.viewKey;
         if (
           prevViewKey !== null &&
           nextRetainedViewKey !== null &&
@@ -517,8 +466,7 @@ export function attachNimiShell(shell: NimiShellElement): void {
       }
       return;
     }
-    const nextViewKey =
-      resolveStableViewKey(shell, nextScope, detail?.viewKey) ?? nextScope.viewKey;
+    const nextViewKey = detail.viewKey;
     const nextIdentityViewKey = readIdentityViewKey(shell.snapshot);
     const identitySwitched =
       activeIdentityViewKey !== null &&
@@ -570,11 +518,7 @@ export function attachNimiShell(shell: NimiShellElement): void {
       activeViewKey !== null || activeScope !== null || sessionState.connected;
     const wasRevoked = revocationCleared;
     const lastReason = lastDisconnectReason;
-    const isRevoked = isSnapshotRevoked(snapshot);
-
-    // Check revocation (pendingRevocation or revocation reason codes) BEFORE explicit signed-out
-    // so a same-tick revocation is never prematurely unlocked.
-    if (isRevoked) {
+    if (snapshot.revoked) {
       if (!wasRevoked || hadActiveSession || Object.keys(sessionState.slotModels).length > 0) {
         revocationCleared = true;
         lastDisconnectReason = 'revoked';
@@ -599,8 +543,6 @@ export function attachNimiShell(shell: NimiShellElement): void {
     const runtimeSignedOut =
       snapshot.runtime?.status === 'disconnected' && snapshot.runtime.reason === 'signed-out';
     const cleanSignedOutFollowUp =
-      !snapshot.pendingRevocation &&
-      !snapshot.issue &&
       snapshot.identity?.status === 'signed-out' &&
       (wasRevoked || lastReason === 'manual-disconnect');
     const explicitSignedOut = runtimeSignedOut || cleanSignedOutFollowUp;
@@ -642,17 +584,10 @@ export function attachNimiShell(shell: NimiShellElement): void {
     }
 
     if (snapshot.identity?.status === 'signed-in') {
-      const nextScope =
-        snapshot.runtime?.status === 'connected' && !snapshot.runtime.scope.signal.aborted
-          ? snapshot.runtime.scope
-          : snapshot.webView?.scope && !snapshot.webView.scope.signal.aborted
-            ? snapshot.webView.scope
-            : null;
-      const nextViewKey =
-        snapshot.webView?.viewKey ??
-        (snapshot.runtime?.status === 'connected' && !snapshot.runtime.scope.signal.aborted
-          ? snapshot.runtime.scope.viewKey
-          : null);
+      const nextScope = snapshot.view?.scope && !snapshot.view.scope.signal.aborted
+        ? snapshot.view.scope
+        : null;
+      const nextViewKey = snapshot.view?.viewKey ?? null;
       const nextIdentityViewKey = readIdentityViewKey(snapshot);
       const viewSwitched =
         activeViewKey !== null && nextViewKey !== null && nextViewKey !== activeViewKey;

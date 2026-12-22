@@ -22,7 +22,6 @@ import {
   onNimiSessionCleared,
   registerActiveNimiOperation,
   resetNimiLifecycleForTests,
-  resolveStableViewKey,
   setRequireRuntimeOverride,
   subscribeNimiSession,
 } from './runtime';
@@ -165,9 +164,10 @@ function createFakeShell(initialScope: NimiAppScope | null = null) {
             status: 'signed-in',
             user: { displayName: 'Alice', handle: 'alice' },
           },
-          pendingRevocation: false,
+          revoked: false,
+          view: { viewKey: initialScope.viewKey, scope: initialScope },
         }
-      : { identity: { status: 'signed-out' }, pendingRevocation: false },
+      : { identity: { status: 'signed-out' }, revoked: false, view: null },
     getSlotState: vi.fn((_slotId: string): unknown => null),
     addEventListener: vi.fn((type: string, cb: (event: CustomEvent) => void) => {
       if (!listeners.has(type)) listeners.set(type, new Set());
@@ -897,7 +897,7 @@ describe('Drawnix Nimi integration', () => {
     expect(getActiveSavedBoardId()).toBeNull();
     expect(getNimiSessionState().viewKey).toBeNull();
 
-    // 2. Reconnect Account A, save board, revoke via nimi:state-change(pendingRevocation), then explicit signed-out clears revocation cleanly.
+    // 2. Reconnect Account A, save board, revoke via nimi:state-change(revoked), then explicit signed-out clears revocation cleanly.
     shell.dispatch('nimi:scope-change', {
       scope: scopeA,
       viewKey: 'vk-account-a',
@@ -912,9 +912,12 @@ describe('Drawnix Nimi integration', () => {
 
     shell.dispatch('nimi:state-change', {
       snapshot: {
+        webView: null,
+        pendingRevocation: false,
+        view: null,
         identity: { status: 'signed-in', user: { displayName: 'Alice' }, viewKey: 'vk-account-a' },
         runtime: { status: 'disconnected' },
-        pendingRevocation: true,
+        revoked: true,
       },
     });
     expect(getCachedSavedBoards()).toHaveLength(0);
@@ -924,9 +927,12 @@ describe('Drawnix Nimi integration', () => {
     // Explicit signed-out clears revocation lock cleanly so a new account can connect afterwards.
     shell.dispatch('nimi:state-change', {
       snapshot: {
+        webView: null,
+        pendingRevocation: false,
+        view: null,
         identity: { status: 'signed-out' },
         runtime: { status: 'disconnected', reason: 'signed-out' },
-        pendingRevocation: false,
+        revoked: false,
       },
     });
     shell.dispatch('nimi:scope-change', {
@@ -1048,7 +1054,23 @@ describe('Drawnix Nimi integration', () => {
     expect(JSON.stringify(fakeBoard.children)).toBe(snapshotBefore);
   });
 
-  it('keeps Hosted Web unified viewKey stable across distinct identity/webView/scope namespaces without spurious account-switch clears', async () => {
+  it('clears private data when mounting after revocation without a pending flag or diagnostic', () => {
+    const cleared = vi.fn();
+    const unsubscribe = onNimiSessionCleared(cleared);
+    const shell = createFakeShell();
+    shell.snapshot = {
+      ...shell.snapshot,
+      revoked: true,
+    };
+    attachNimiShell(shell as unknown as NimiShellElement);
+    expect(cleared).toHaveBeenCalledWith('Nimi session revoked');
+    expect(getNimiSessionState().connected).toBe(false);
+    expect(getNimiSessionState().viewKey).toBeNull();
+    expect(getNimiSessionState().slotModels).toEqual({});
+    unsubscribe();
+  });
+
+  it('keeps Hosted Web unified viewKey stable across distinct identity/view/scope namespaces without spurious account-switch clears', async () => {
     const { storage } = createMockStorage();
     const identitySignal = new AbortController().signal;
     const scope1 = {
@@ -1059,12 +1081,14 @@ describe('Drawnix Nimi integration', () => {
 
     const shell = createFakeShell(null);
     shell.snapshot = {
+      webView: null,
+      pendingRevocation: false,
       identity: { status: 'signed-out' },
       runtime: { status: 'disconnected' },
       busy: 'none',
       issue: null,
-      pendingRevocation: false,
-      webView: null,
+      revoked: false,
+      view: null,
     } as unknown as typeof shell.snapshot;
     attachNimiShell(shell as unknown as NimiShellElement);
 
@@ -1072,6 +1096,8 @@ describe('Drawnix Nimi integration', () => {
     const unsubClear = onNimiSessionCleared(clearSpy);
 
     const hostedSnapshot = {
+      webView: null,
+      pendingRevocation: false,
       identity: {
         status: 'signed-in',
         user: { displayName: 'Alice', handle: 'alice' },
@@ -1081,14 +1107,12 @@ describe('Drawnix Nimi integration', () => {
       runtime: { status: 'connected', scope: scope1 },
       busy: 'none',
       issue: null,
-      pendingRevocation: false,
-      webView: { viewKey: 'web-1-1', scope: scope1 },
+      revoked: false,
+      view: { viewKey: 'web-1-1', scope: scope1 },
     };
     shell.scope = scope1;
     shell.snapshot = hostedSnapshot as unknown as typeof shell.snapshot;
     setRequireRuntimeOverride(async () => ({ ok: true as const, scope: scope1 }));
-
-    expect(resolveStableViewKey(shell as unknown as NimiShellElement, scope1)).toBe('web-1-1');
 
     // Hosted Web connect: nimi:scope-change + same-tick nimi:state-change
     shell.dispatch('nimi:scope-change', {
@@ -1150,6 +1174,8 @@ describe('Drawnix Nimi integration', () => {
 
     const shell = createFakeShell(scope1);
     const connectedSnapshot1 = {
+      webView: null,
+      pendingRevocation: false,
       identity: {
         status: 'signed-in',
         user: { displayName: 'Alice', handle: 'alice' },
@@ -1159,8 +1185,8 @@ describe('Drawnix Nimi integration', () => {
       runtime: { status: 'connected', scope: scope1 },
       busy: 'none',
       issue: null,
-      pendingRevocation: false,
-      webView: { viewKey: 'web-1-1', scope: scope1 },
+      revoked: false,
+      view: { viewKey: 'web-1-1', scope: scope1 },
     };
     shell.snapshot = connectedSnapshot1 as unknown as typeof shell.snapshot;
     attachNimiShell(shell as unknown as NimiShellElement);
@@ -1180,16 +1206,18 @@ describe('Drawnix Nimi integration', () => {
     const transientAbortSpy = vi.fn();
     registerActiveNimiOperation(transientAbortSpy);
 
-    // 1. Hosted Web retained transient-disconnect: scope drops, webView stays 'web-1-1'
+    // 1. Hosted Web retained transient-disconnect: scope drops, view stays 'web-1-1'
     scope1Controller.abort();
     shell.scope = null;
     const retainedSnapshot = {
+      webView: null,
+      pendingRevocation: false,
       identity: connectedSnapshot1.identity,
       runtime: { status: 'recovering' },
       busy: 'none',
       issue: null,
-      pendingRevocation: false,
-      webView: { viewKey: 'web-1-1', scope: null },
+      revoked: false,
+      view: { viewKey: 'web-1-1', scope: null },
     };
     shell.snapshot = retainedSnapshot as unknown as typeof shell.snapshot;
 
@@ -1220,15 +1248,17 @@ describe('Drawnix Nimi integration', () => {
     expect(getNimiSessionState().viewKey).toBe('web-1-1');
     expect(getCachedSavedBoards()).toHaveLength(1);
 
-    // 3. Reconnect with new connection scope ('connection-2') under the same webView ('web-1-1')
+    // 3. Reconnect with new connection scope ('connection-2') under the same view ('web-1-1')
     shell.scope = scope2;
     const connectedSnapshot2 = {
+      webView: null,
+      pendingRevocation: false,
       identity: connectedSnapshot1.identity,
       runtime: { status: 'connected', scope: scope2 },
       busy: 'none',
       issue: null,
-      pendingRevocation: false,
-      webView: { viewKey: 'web-1-1', scope: scope2 },
+      revoked: false,
+      view: { viewKey: 'web-1-1', scope: scope2 },
     };
     shell.snapshot = connectedSnapshot2 as unknown as typeof shell.snapshot;
     setRequireRuntimeOverride(async () => ({ ok: true as const, scope: scope2 }));
@@ -1257,7 +1287,7 @@ describe('Drawnix Nimi integration', () => {
     unsubClear();
   });
 
-  it('keeps Desktop (webView: null) connect (connection-1) + same-tick nimi:state-change (identity-1) free of spurious clears', async () => {
+  it('keeps Desktop connect (connection-1) + same-tick nimi:state-change (identity-1) free of spurious clears', async () => {
     const { storage } = createMockStorage();
     const identitySignal = new AbortController().signal;
     const desktopScope = {
@@ -1268,12 +1298,14 @@ describe('Drawnix Nimi integration', () => {
 
     const shell = createFakeShell(null);
     shell.snapshot = {
+      webView: null,
+      pendingRevocation: false,
       identity: { status: 'signed-out' },
       runtime: { status: 'disconnected' },
       busy: 'none',
       issue: null,
-      pendingRevocation: false,
-      webView: null,
+      revoked: false,
+      view: null,
     } as unknown as typeof shell.snapshot;
     attachNimiShell(shell as unknown as NimiShellElement);
 
@@ -1281,6 +1313,8 @@ describe('Drawnix Nimi integration', () => {
     const unsubClear = onNimiSessionCleared(clearSpy);
 
     const desktopSnapshot = {
+      webView: null,
+      pendingRevocation: false,
       identity: {
         status: 'signed-in',
         user: { displayName: 'Desktop Alice', handle: 'alice' },
@@ -1290,8 +1324,8 @@ describe('Drawnix Nimi integration', () => {
       runtime: { status: 'connected', scope: desktopScope },
       busy: 'none',
       issue: null,
-      pendingRevocation: false,
-      webView: null,
+      revoked: false,
+      view: { viewKey: desktopScope.viewKey, scope: desktopScope },
     };
     shell.scope = desktopScope;
     shell.snapshot = desktopSnapshot as unknown as typeof shell.snapshot;
@@ -1343,6 +1377,8 @@ describe('Drawnix Nimi integration', () => {
 
     const shell = createFakeShell(scopeA);
     const snapshotA = {
+      webView: null,
+      pendingRevocation: false,
       identity: {
         status: 'signed-in',
         user: { displayName: 'Alice', handle: 'alice' },
@@ -1352,8 +1388,8 @@ describe('Drawnix Nimi integration', () => {
       runtime: { status: 'connected', scope: scopeA },
       busy: 'none',
       issue: null,
-      pendingRevocation: false,
-      webView: { viewKey: 'web-1-1', scope: scopeA },
+      revoked: false,
+      view: { viewKey: 'web-1-1', scope: scopeA },
     };
     shell.snapshot = snapshotA as unknown as typeof shell.snapshot;
     attachNimiShell(shell as unknown as NimiShellElement);
@@ -1372,6 +1408,8 @@ describe('Drawnix Nimi integration', () => {
     registerActiveNimiOperation(abortOpSpy);
 
     const snapshotB = {
+      webView: null,
+      pendingRevocation: false,
       identity: {
         status: 'signed-in',
         user: { displayName: 'Bob', handle: 'bob' },
@@ -1381,8 +1419,8 @@ describe('Drawnix Nimi integration', () => {
       runtime: { status: 'connected', scope: scopeB },
       busy: 'none',
       issue: null,
-      pendingRevocation: false,
-      webView: { viewKey: 'web-2-1', scope: scopeB },
+      revoked: false,
+      view: { viewKey: 'web-2-1', scope: scopeB },
     };
     shell.scope = scopeB;
     shell.snapshot = snapshotB as unknown as typeof shell.snapshot;
@@ -1434,6 +1472,8 @@ describe('Drawnix Nimi integration', () => {
         : null
     );
     const connectedSnapshot = {
+      webView: null,
+      pendingRevocation: false,
       identity: {
         status: 'signed-in',
         user: { displayName: 'Alice', handle: 'alice' },
@@ -1443,8 +1483,8 @@ describe('Drawnix Nimi integration', () => {
       runtime: { status: 'connected', scope: scopeA },
       busy: 'none',
       issue: null,
-      pendingRevocation: false,
-      webView: { viewKey: 'web-1-1', scope: scopeA },
+      revoked: false,
+      view: { viewKey: 'web-1-1', scope: scopeA },
     };
     shell.snapshot = connectedSnapshot as unknown as typeof shell.snapshot;
     attachNimiShell(shell as unknown as NimiShellElement);
@@ -1465,12 +1505,14 @@ describe('Drawnix Nimi integration', () => {
     // followed by nimi:state-change-only explicit signed-out
     shell.scope = null;
     const manualDisconnectSnapshot = {
+      webView: null,
+      pendingRevocation: false,
       identity: connectedSnapshot.identity,
       runtime: { status: 'disconnected', reason: 'manual-disconnect' },
       busy: 'none',
       issue: null,
-      pendingRevocation: false,
-      webView: null,
+      revoked: false,
+      view: null,
     };
     shell.snapshot = manualDisconnectSnapshot as unknown as typeof shell.snapshot;
     shell.dispatch('nimi:scope-change', {
@@ -1489,12 +1531,14 @@ describe('Drawnix Nimi integration', () => {
 
     // Now explicit signed-out arrives ONLY via nimi:state-change (no nimi:scope-change)
     const explicitSignedOutSnapshot = {
+      webView: null,
+      pendingRevocation: false,
       identity: { status: 'signed-out' },
       runtime: { status: 'disconnected', reason: 'signed-out' },
       busy: 'none',
       issue: null,
-      pendingRevocation: false,
-      webView: null,
+      revoked: false,
+      view: null,
     };
     shell.snapshot = explicitSignedOutSnapshot as unknown as typeof shell.snapshot;
     shell.dispatch('nimi:state-change', { snapshot: explicitSignedOutSnapshot });
@@ -1508,7 +1552,7 @@ describe('Drawnix Nimi integration', () => {
     expect(sessionSnapshots[sessionSnapshots.length - 1]?.slotModels).toEqual({});
 
     // Case 2: Reconnect, then same-tick revocation alongside identity.status === 'signed-out'
-    // (pendingRevocation: true) MUST NOT prematurely unlock revocationCleared!
+    // (revoked: true) MUST NOT prematurely unlock revocationCleared!
     shell.scope = scopeA;
     shell.snapshot = connectedSnapshot as unknown as typeof shell.snapshot;
     shell.dispatch('nimi:scope-change', {
@@ -1522,12 +1566,14 @@ describe('Drawnix Nimi integration', () => {
 
     shell.scope = null;
     const sameTickRevokedSnapshot = {
+      webView: null,
+      pendingRevocation: false,
       identity: { status: 'signed-out' },
       runtime: { status: 'disconnected', reason: 'signed-out' },
       busy: 'none',
       issue: null,
-      pendingRevocation: true,
-      webView: null,
+      revoked: true,
+      view: null,
     };
     shell.snapshot = sameTickRevokedSnapshot as unknown as typeof shell.snapshot;
     shell.dispatch('nimi:state-change', { snapshot: sameTickRevokedSnapshot });
@@ -1540,8 +1586,10 @@ describe('Drawnix Nimi integration', () => {
     shell.dispatch('nimi:state-change', { snapshot: sameTickRevokedSnapshot });
     expect(clearSpy).toHaveBeenCalledTimes(1);
 
-    // Revocation reasonCode with pendingRevocation: false + signed-out ALSO stays locked
+    // Updated diagnostics on the same revoked session do not clear twice.
     const reasonCodeRevokedSnapshot = {
+      webView: null,
+      pendingRevocation: false,
       identity: { status: 'signed-out' },
       runtime: { status: 'disconnected' },
       busy: 'none',
@@ -1550,8 +1598,8 @@ describe('Drawnix Nimi integration', () => {
         message: 'App source paused',
         reasonCode: 'RUNTIME_CLIENT_SOURCE_PAUSED',
       },
-      pendingRevocation: false,
-      webView: null,
+      revoked: true,
+      view: null,
     };
     shell.snapshot = reasonCodeRevokedSnapshot as unknown as typeof shell.snapshot;
     shell.dispatch('nimi:state-change', { snapshot: reasonCodeRevokedSnapshot });
@@ -1560,12 +1608,14 @@ describe('Drawnix Nimi integration', () => {
     // Case 3: Clean nimi:state-change-only explicit signed-out AFTER revocation (even when
     // hadActiveSession === false and runtime.reason is omitted) clears revocationCleared + private state
     const cleanSignedOutAfterRevoke = {
+      webView: null,
+      pendingRevocation: false,
       identity: { status: 'signed-out' },
       runtime: { status: 'disconnected' },
       busy: 'none',
       issue: null,
-      pendingRevocation: false,
-      webView: null,
+      revoked: false,
+      view: null,
     };
     shell.snapshot = cleanSignedOutAfterRevoke as unknown as typeof shell.snapshot;
     shell.dispatch('nimi:state-change', { snapshot: cleanSignedOutAfterRevoke });

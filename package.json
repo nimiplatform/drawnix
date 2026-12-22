@@ -1,6 +1,6 @@
 {
   "name": "@drawnix/source",
-  "version": "0.0.2",
+  "version": "0.0.5",
   "private": true,
   "license": "MIT",
   "packageManager": "pnpm@10.34.9",
@@ -51,8 +51,8 @@
     "slate-history": "^0.115.0",
     "slate-react": "^0.116.0",
     "tslib": "^2.3.0",
-    "@nimiplatform/sdk": "^0.27.0",
-    "@nimiplatform/app-shell": "^0.27.0"
+    "@nimiplatform/sdk": "^0.27.1",
+    "@nimiplatform/app-shell": "^0.28.0"
   },
   "devDependencies": {
     "@babel/core": "^7.14.5",
@@ -90,7 +90,7 @@
     "vite": "^8.4.2",
     "vite-plugin-dts": "^4.5.3",
     "vitest": "^4.1.9",
-    "@nimiplatform/app-tools": "^0.18.0",
+    "@nimiplatform/app-tools": "^0.18.1",
     "@nimiplatform/nimi-coding": "^0.7.1"
   }
 }
