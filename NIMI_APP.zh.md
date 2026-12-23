@@ -1,39 +1,18 @@
 # Drawnix 白板
 
-Drawnix 是一款基于 Plait 框架构建的开源一体化无限画布白板，已适配 Nimi Desktop 与 Hosted Web。你可以在画布中自由创作思维导图、流程图、手绘涂鸦、图形、箭头与图片，并借助 Nimi AI 流式生成思维导图、流程图、节点扩写/总结及可选画布插画，将画布归档保存到你的 Nimi PC。
+在白板上画流程图，也可以粘贴 Markdown 提纲。先预览思维导图的分支，再放到画布上继续编辑。
 
-## 快速上手
+## 无需登录，在浏览器中试用
 
-1. 打开 Drawnix 即可直接进入无限画布开始创作——访客预览（Guest Preview）模式无需登录。使用顶部创作工具栏绘制思维导图（`M`）、形状（`R`、`O`）、箭头（`A`）、文本（`T`）、画笔（`P`），或通过**更多工具**将 Markdown/Mermaid 转换为画布元素。
-2. 点击创作工具栏中的 **Nimi AI** 按钮（或打开**应用菜单 -> Nimi AI 画布助手**）：
-   - **思维导图**：输入主题或粘贴笔记，或基于画布当前选中的节点进行扩写/总结，流式生成结构化 Markdown 思维导图并实时预览，点击**插入画布**即可通过 Drawnix 原生转换器直接写入画布。
-   - **流程图**：用自然语言描述业务流程或系统架构，流式生成 Mermaid 流程图代码并实时预览，一键插入画布。
-   - **画布插画（可选）**：输入画面描述，通过可选的 `illustration` 模型槽位生成配图，一键插入到画布或下载为 PNG。
-3. 打开**应用菜单 -> Nimi PC 已存画布**，可将当前画布命名保存到 Nimi PC，跨会话浏览、加载或删除已存画布。
-4. 随时可通过**应用菜单**将画布导出为 `.drawnix` JSON、PNG 或 SVG。
+1. 按 **M** 在白板上新建思维导图。已有提纲时，可以打开助手面板，直接粘贴到可编辑的 Markdown 框里。
+2. 把主题写成标题，用缩进列表表示分支。检查预览后点击 **插入画布**。使用自己写好的文字无需调用模型。
 
-## 模型与配置
+## 数据与限制
 
-所有 AI 路由与凭证均由你 Nimi PC 上的 Nimi Center 统一管理，Drawnix 不会索要或保存任何第三方模型 API Key。
+访客画布保存在当前浏览器中。清除站点数据前请从应用菜单导出 .drawnix 文件。只需要分享画面时，可以导出 PNG 或 SVG。
 
-- **AI 思维导图与流程图生成（`main`，文本 AI 功能必需）**：用于流式生成 Markdown 思维导图、Mermaid 流程图以及画布节点扩写/总结。
-- **AI 画布插画（`illustration`，可选）**：用于按需生成配图（`image.generate`）并插入画布。如仅使用文本图表生成，可不配置此槽位。
-
-## 数据与存储说明
-
-- **访客预览（未连接 Nimi 时）**：当前画布内容、工具状态与语言偏好仅通过浏览器本地 `localforage`（IndexedDB / `localStorage`）自动保存，不会自动上传或同步到 Nimi PC。
-- **Nimi PC 已存画布（已连接 Nimi 时）**：显式保存画布时会写入当前登录账号对应的 Nimi Runtime 受管存储（`scope.client.storage`）。较小画布直接存入 JSON 存储（`drawnix/v1/boards/<id>.json`）；超过 200 KiB（例如包含内嵌图片的画布）会自动溢出写入 `storage.assets` 并附带 SHA-256 完整性校验与索引（`drawnix/v1/boards-index.json`）。
-- **显式保存与草稿隔离**：本地浏览器画布绝不会在连接 Nimi 后静默合并进账号存档，你可以随时通过**应用菜单 -> Nimi PC 已存画布**显式决定保存或加载。
-- **断开连接、撤销授权或退出登录**：进行中的 AI 文本流与插画生成任务会立即取消；临时断连时不会清空当前白板画布；显式退出登录或撤销授权时仅清理已缓存的 Nimi PC 画布列表，当前编辑中的白板内容不受影响。
-
-## 已知限制
-
-- **桌面端与网页端存储分区隔离**：Nimi Desktop（`managed-web`）与 Hosted Web（`web`）使用独立的 Runtime 存储分区。如需在两端或上游 Drawnix 之间迁移画布，请通过**应用菜单**导出/导入 `.drawnix` 文件。
-- **前台运行生成任务**：AI 流式图表与插画生成在当前页面会话中运行，可随时手动取消；关闭或刷新页面将中断进行中的任务。
-- **Mermaid 语法支持范围**：Drawnix 原生将 Mermaid 流程图、序列图和类图转换为可编辑 Plait 元素；其他图表类型将按 Drawnix 原生转换器能力以图片方式呈现。
+调用模型和保存到电脑需要连接 Nimi。分享前请核对选中的文字或图片。部分 Mermaid 图表会以整张图片的形式导入。
 
 ## 帮助与源码
 
-- Nimi 适配仓库：https://github.com/nimiplatform/drawnix
-- 问题反馈与支持：https://github.com/nimiplatform/drawnix/issues
-- 上游 Drawnix 项目（MIT）：https://github.com/plait-board/drawnix
+[反馈问题](https://github.com/nimiplatform/drawnix/issues) · [Nimi 适配源码](https://github.com/nimiplatform/drawnix) · [上游项目](https://github.com/plait-board/drawnix)

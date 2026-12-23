@@ -8,10 +8,10 @@ carriers:
 locales:
   en:
     display_name: Drawnix
-    summary: Open-source infinite whiteboard with mind maps, flowcharts, freehand drawing, Markdown/Mermaid import, Nimi AI diagram and illustration generation, and Nimi PC saved boards.
+    summary: Sketch a flowchart or paste Markdown notes into a whiteboard. Preview the branches of a mind map, place them on the canvas and keep editing.
   zh:
     display_name: Drawnix 白板
-    summary: 开源无限画布白板，集成思维导图、流程图、自由画笔与 Markdown/Mermaid 导入，支持 Nimi AI 图表与插画生成及 Nimi PC 画布存档。
+    summary: 在白板上画流程图，也可以粘贴 Markdown 提纲。先预览思维导图的分支，再放到画布上继续编辑。
 surface_tone: auto
 access_mode: guest-preview
 public_slug: drawnix
@@ -53,6 +53,76 @@ local_development:
     command: pnpm run dev:web
     local_port: 4407
 metadata:
+  storefront:
+    schema_version: 2
+    default_locale: en
+    primary_genre: creative-studio
+    tag_ids:
+      - diagrams
+      - notes
+      - editing
+      - local-first
+    brand:
+      accent_color: "#7352E8"
+      surface_tone: light
+    locales:
+      en:
+        tagline: Turn an outline into a map you can rearrange
+        highlights:
+          - id: board-tip
+            title: Revisit your board
+            description: Return in the same browser to continue working with the branches you placed on the board.
+            showcase_id: board
+      zh:
+        tagline: 把提纲变成能随手调整的思维导图
+        highlights:
+          - id: board-tip
+            title: 接着整理上次的画布
+            description: 回到同一浏览器，继续整理已放到画布上的导图分支。
+            showcase_id: board
+    media:
+      capsule_wide:
+        default: assets/storefront/wide.png
+        alt:
+          en: Drawnix beside a branching diagram in coral, violet and blue
+          zh: Drawnix 标志和珊瑚红、紫色、蓝色的导图分支
+      hero_banner:
+        default: assets/storefront/wide.png
+        alt:
+          en: Drawnix beside a branching diagram in coral, violet and blue
+          zh: Drawnix 标志和珊瑚红、紫色、蓝色的导图分支
+        focal_point:
+          x: 0.5
+          y: 0.5
+      showcase:
+        - id: outline
+          kind: poster
+          target_carrier: hosted-web
+          is_fictional_sample: true
+          default: assets/storefront/outline.png
+          title:
+            en: Preview a written outline
+            zh: 预览文字提纲
+          caption:
+            en: Paste a heading and indented bullets into the Markdown editor. Check the branches in the preview before inserting the map.
+            zh: 把标题和缩进列表粘贴到 Markdown 编辑框，在预览区检查分支层次，再插入画布。
+          alt:
+            en: Manually entered weekend market outline with a preview of its mind map in the Chinese editor
+            zh: 中文编辑器中的周末市集示例，左侧为手写提纲，右侧为导图预览
+        - id: board
+          kind: poster
+          target_carrier: hosted-web
+          is_fictional_sample: true
+          default: assets/storefront/board.png
+          title:
+            en: Open the map on the board
+            zh: 在画布上展开导图
+          caption:
+            en: Insert the map and close the panel. Follow each branch from the main topic to individual tasks, then adjust the nodes as your plans change.
+            zh: 插入导图后关闭面板。从中心主题沿分支查看各项任务，计划有变就继续调整节点。
+          alt:
+            en: Sample weekend market map on the whiteboard with branches for stalls, venue and activities
+            zh: 白板上的周末市集示例导图，分为摊位、场地和活动三组
   release_notes: NIMI_RELEASE_NOTES.md
   icon: assets/icon.png
   homepage_url: https://github.com/nimiplatform/drawnix
